@@ -9,6 +9,8 @@
 # startup of the graphical desktop
 
 import argparse
+import os
+import tempfile
 from shutil import which
 from sys import argv, exit
 from subprocess import check_output, CalledProcessError
@@ -51,6 +53,71 @@ charge = None
 global prevSwitch
 prevSwitch = 0
 
+# Some panels (e.g. COSMIC) show only the indicator icon and ignore its label.
+# With --battery-icon the charge is drawn into the icon as seven-segment digits.
+# Digits are drawn as strokes, not SVG text, so no font is needed to render them.
+ICON_DIR = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir(), APPINDICATOR_ID)
+
+# segment endpoints in a cell 1 wide and 2 high
+SEGMENTS = {
+    'a': ((0, 0), (1, 0)),
+    'b': ((1, 0), (1, 1)),
+    'c': ((1, 1), (1, 2)),
+    'd': ((0, 2), (1, 2)),
+    'e': ((0, 1), (0, 2)),
+    'f': ((0, 0), (0, 1)),
+    'g': ((0, 1), (1, 1)),
+}
+DIGIT_SEGMENTS = {
+    '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg',
+    '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg',
+}
+# lightning bolt for "charging"
+BOLT_PATH = 'M13.5 3L6 13.5h5L9.5 21L18 10h-5.5z'
+
+
+def battery_icon_svg(digits):
+    count = len(digits)
+    # (digit width, gap between digits, stroke width) on a 24x24 canvas
+    width, gap, stroke = {1: (7, 0, 2.6), 2: (6.5, 3, 2.4)}.get(count, (5, 2.5, 2))
+    height = 14
+    top = (24 - height) / 2
+    left = (24 - (count * width + (count - 1) * gap)) / 2
+
+    path = []
+    for i, digit in enumerate(digits):
+        x = left + i * (width + gap)
+        for segment in DIGIT_SEGMENTS[digit]:
+            (ax, ay), (bx, by) = SEGMENTS[segment]
+            path.append(f'M{x + ax * width:g} {top + ay * height / 2:g}'
+                        f'L{x + bx * width:g} {top + by * height / 2:g}')
+
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+            f'<path d="{" ".join(path)}" fill="none" stroke="#bebebe" stroke-width="{stroke}"'
+            ' stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def set_battery_icon(text):
+    if text.isdigit():
+        name = 'battery-' + text
+        svg = battery_icon_svg(text)
+    elif text == 'Chg':
+        name = 'battery-charging'
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+               f'<path d="{BOLT_PATH}" fill="#bebebe"/></svg>')
+    else:
+        # headset off or not found
+        ind.set_icon_full("audio-headset", "Headset: " + text)
+        return
+
+    # a new file name per value, so the panel does not reuse a cached image
+    path = os.path.join(ICON_DIR, name + '.svg')
+    if not os.path.exists(path):
+        os.makedirs(ICON_DIR, exist_ok=True)
+        with open(path, 'w') as f:
+            f.write(svg)
+    ind.set_icon_full(path, "Headset charge: " + text)
+
 
 def change_icon():
     global prevSwitch
@@ -60,9 +127,10 @@ def change_icon():
             if prevSwitch == 0:
                 # exit 0 means we could not find out, so set some other icon
                 ind.set_icon_full("audio-card", "Audio Card")
-        else:
+        elif not args.battery_icon:
+            # with --battery-icon, change_label() sets the icon instead
             ind.set_icon_full("audio-headset", "Headset")
-        
+
     except CalledProcessError as e:
         print("Response: " + str(e.returncode) + ": " + str(e))
         if e.returncode == 1:
@@ -116,6 +184,8 @@ def change_label():
 
     ind.set_label(text, '999%')
     charge.get_child().set_text('Charge: ' + text)
+    if args.battery_icon:
+        set_battery_icon(text.rstrip('%').strip())
 
 
 def change_chatmix():
@@ -356,6 +426,9 @@ if __name__ == "__main__":
     parser.add_argument('--switch-command', metavar='<device switch command>', type=str,
                         help='Optional command to switch between Laptop, Headset and other devices', required=False, default=None,
                         dest='switch_command')
+    parser.add_argument('--battery-icon', action='store_true', dest='battery_icon',
+                        help='Draw the battery level into the icon, for panels that do not show '
+                             'indicator labels (e.g. COSMIC)')
     parser.add_argument("--verbose", help="Increase output verbosity", action="store_true")
     args = parser.parse_args()
 
