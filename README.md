@@ -2,6 +2,28 @@
 [![GitHub release](https://img.shields.io/github/release/centic9/headset-charge-indicator.svg?label=changelog)](https://github.com/centic9/headset-charge-indicator/releases/latest)
 [![Tag](https://img.shields.io/github/tag/centic9/headset-charge-indicator.svg)](https://github.com/centic9/headset-charge-indicator/tags)
 
+> **About this fork**
+>
+> This is a fork of [centic9/headset-charge-indicator](https://github.com/centic9/headset-charge-indicator).
+> All credit for the original tool goes to its author. The changes here so far:
+>
+> * `--battery-icon`: draws the battery percentage into the tray icon itself, for panels that ignore
+>   the indicator label (COSMIC, and possibly others, see below).
+>
+> **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
+> HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
+> work on other headsets and desktops the way the original does, but there are no promises. Reports
+> of what works and what breaks are welcome as issues.
+>
+> Known gaps with HeadsetControl 4.x (not fixed yet):
+>
+> * The capability check uses `-?`, which HeadsetControl 4.x removed. The check fails, so every menu
+>   is shown whether or not your headset supports it (for example "LED" on the Nova 5, which has
+>   no lights).
+> * Reads use the `-c` short output, which 4.x deprecates. It still works but logs a warning on
+>   every refresh.
+> * The sidetone menu offers 5 levels and doesn't show the current one.
+
 A simple app-indicator for GNOME desktops to provide support for controlling some features of
 various wireless headsets.
 
@@ -85,8 +107,23 @@ optional arguments:
                         Optional path to headsetcontrol binary
   --switch-command <device switch command>
                         Optional command to switch between Laptop, Headset and other devices
+  --battery-icon        Draw the battery level into the icon, for panels that do not show indicator labels (e.g. COSMIC)
   --verbose             Increase output verbosity
 ```
+
+### Battery level in the icon (`--battery-icon`)
+
+Many panels show only the indicator's icon and never its text label, so the percentage doesn't
+appear. With `--battery-icon` the percentage is drawn into the icon as seven-segment digits, a
+lightning bolt is shown while charging, and the normal headset icon is shown when the headset is off
+or not found. The digits are drawn as shapes, not text, so the panel doesn't need any fonts to show them.
+
+The icons are small SVG files written to `$XDG_RUNTIME_DIR/headset-charge-indicator/`, one per value,
+because some panels cache an icon by its path.
+
+To use it at login, add the flag to the `Exec=` line of the autostart entry that `install.sh` creates:
+
+    Exec=/path/to/headset-charge-indicator.py --battery-icon
 
 ## Supported Headsets
 
@@ -116,6 +153,11 @@ Currently known behavior/support:
 * Budgie: Runs, but does not display an icon
 * XFCE: Runs, but indicator-icon only appears for a very short time and then disappears again
 * OpenBox: ??
+* COSMIC (Pop!_OS 24.04): Works, but the panel ignores the label, so the percentage only shows with
+  `--battery-icon`. The required libraries (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`) were
+  already installed on a stock Pop!_OS 24.04. Autostart through `install.sh` works too. *(fork, tested)*
+* Cinnamon, KDE/Plasma, LXDE: the "percentage is not displayed" cases above may be fixed by
+  `--battery-icon`, but that hasn't been tested. *(fork, untested)*
 
 Please let me know via an issue if you successfully run it on another desktop environment or know of
 a way to make it run better on any of those desktop environments!
