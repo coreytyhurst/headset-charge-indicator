@@ -178,7 +178,9 @@ def change_label():
             text = str(output, 'utf-8') + '%'
         else:
             text = str(output, 'utf-8') + '%'
-    except CalledProcessError as e:
+    except (CalledProcessError, ValueError) as e:
+        # ValueError: headsetcontrol prints nothing when the headset does not
+        # respond. Uncaught, it would end the refresh timer and freeze the icon.
         print(e)
         text = 'N/A'
 
