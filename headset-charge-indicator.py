@@ -12,11 +12,11 @@ import argparse
 import os
 import tempfile
 from shutil import which
-from sys import argv, exit
-from subprocess import check_output, CalledProcessError
+from sys import exit
+from subprocess import check_output, run, CalledProcessError, SubprocessError
 from gi import require_version
 
-from headsetcontrol import read_status
+from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, apply_setting, read_status
 
 require_version('Gtk', '3.0')
 from gi.repository import Gtk, GLib
@@ -38,11 +38,6 @@ HEADSETCONTROL_BINARY = None
 global SWITCHSOUND_BINARY
 SWITCHSOUND_BINARY = None
 
-OPTION_SILENT = '-c'
-OPTION_SIDETONE = '-s'
-OPTION_LED = '-l'
-OPTION_INACTIVE_TIME = '-i'
-
 global ind
 ind = None
 global chatmix
@@ -54,6 +49,8 @@ prevSwitch = 0
 
 # menu items to show only if the headset has the capability
 capability_items = []
+# one SettingMenu per entry in SETTINGS
+setting_menus = []
 
 # Some panels (e.g. COSMIC) show only the indicator icon and ignore its label.
 # With --battery-icon the charge is drawn into the icon as seven-segment digits.
@@ -171,43 +168,74 @@ def change_visibility(status):
         item.set_visible(capability in status.capabilities)
 
 
-def set_sidetone(dummy, level):
-    if args.verbose:
-        print("Set sidetone to: " + str(level))
+class SettingMenu:
+    """A submenu with the choices for one setting and a mark on the current one."""
+
+    def __init__(self, setting):
+        self.setting = setting
+        self.status = None
+        self.choices = ()
+        self.items = {}
+        # set while the marks change, because that emits "activate" like a click does
+        self.updating = False
+        self.submenu = Gtk.Menu()
+        # hidden until a headset that supports it is found
+        self.item = Gtk.MenuItem(label=setting.label)
+        self.item.set_submenu(self.submenu)
+
+    def update(self, status):
+        # changes would not reach a headset that is off
+        self.item.set_sensitive(status.online)
+        if status.device_id is None:
+            return
+        self.status = status
+        self.item.set_visible(self.setting.capability in status.capabilities)
+
+        choices = self.setting.choices(status)
+        if choices != self.choices:
+            self.build(choices)
+        self.update_marks()
+
+    def build(self, choices):
+        self.choices = choices
+        for item in self.items.values():
+            self.submenu.remove(item)
+        self.items = {}
+        for label, value in choices:
+            item = Gtk.CheckMenuItem(label=label)
+            item.set_draw_as_radio(True)
+            item.connect("activate", self.choose, value)
+            item.show()
+            self.submenu.append(item)
+            self.items[value] = item
+
+    def update_marks(self):
+        saved = saved_settings.get(self.status.device_id).get(self.setting.name)
+        current = self.setting.current(self.status, saved)
+        self.updating = True
+        for value, item in self.items.items():
+            item.set_active(value == current)
+        self.updating = False
+
+    def choose(self, dummy, value):
+        if self.updating:
+            return
+        device_id = self.status.device_id
+        succeeded = apply_setting(HEADSETCONTROL_BINARY, device_id, self.setting, value)
+        if args.verbose or not succeeded:
+            print(f"Set {self.setting.name} to {value}: {'ok' if succeeded else 'failed'}")
+        if succeeded:
+            saved_settings.set(device_id, self.setting.name, value)
+        # the click has moved the mark already, so refresh even if it failed
+        refresh(None)
+
+
+def notify_low_battery(status):
     try:
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_SIDETONE, str(level), OPTION_SILENT])
-        if args.verbose:
-            print("Result: " + str(output, 'utf-8'))
-    except CalledProcessError as e:
+        run(['notify-send', '--app-name=Headset', '--icon=battery-low', 'Headset battery low',
+             f'{status.charge_text} left'], timeout=5, check=False)
+    except (OSError, SubprocessError) as e:
         print(e)
-
-    return True
-
-
-def set_inactive_time(dummy, level):
-    if args.verbose:
-        print("Set inactive-time to: " + str(level))
-    try:
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_INACTIVE_TIME, str(level), OPTION_SILENT])
-        if args.verbose:
-            print("Result: " + str(output, 'utf-8'))
-    except CalledProcessError as e:
-        print(e)
-
-    return True
-
-
-def set_led(dummy, level):
-    if args.verbose:
-        print("Set LED to: " + str(level))
-    try:
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_LED, str(level), OPTION_SILENT])
-        if args.verbose:
-            print("Result: " + str(output, 'utf-8'))
-    except CalledProcessError as e:
-        print(e)
-
-    return True
 
 
 def switch_sound(dummy, level):
@@ -225,100 +253,6 @@ def switch_sound(dummy, level):
     refresh(None)
 
     return True
-
-
-def sidetone_menu():
-    # we map 5 levels to the range of [0-128]
-    # The Steelseries Arctis internally supports 0-0x12, i.e. 0-18
-    #    OFF -> 0
-    #    LOW -> 32
-    #    MEDIUM -> 64
-    #    HIGH -> 96
-    #    MAX -> 128
-
-    sidemenu = Gtk.Menu()
-
-    off = Gtk.MenuItem(label="off")
-    off.connect("activate", set_sidetone, 0)
-    sidemenu.append(off)
-    off.show_all()
-
-    low = Gtk.MenuItem(label="low")
-    low.connect("activate", set_sidetone, 32)
-    sidemenu.append(low)
-    low.show_all()
-
-    medium = Gtk.MenuItem(label="medium")
-    medium.connect("activate", set_sidetone, 64)
-    sidemenu.append(medium)
-    medium.show_all()
-
-    high = Gtk.MenuItem(label="high")
-    high.connect("activate", set_sidetone, 96)
-    sidemenu.append(high)
-    high.show_all()
-
-    maximum = Gtk.MenuItem(label="max")
-    maximum.connect("activate", set_sidetone, 128)
-    sidemenu.append(maximum)
-    maximum.show_all()
-
-    return sidemenu
-
-
-def inactive_time_menu():
-    # the option allows to set an inactive time between 0 and 90 minutes
-    # therefore we map a few different time-spans to the range of [0-90]
-
-    inactive_time_menu = Gtk.Menu()
-
-    off = Gtk.MenuItem(label="off")
-    off.connect("activate", set_inactive_time, 0)
-    inactive_time_menu.append(off)
-    off.show_all()
-
-    five = Gtk.MenuItem(label="5 min")
-    five.connect("activate", set_inactive_time, 5)
-    inactive_time_menu.append(five)
-    five.show_all()
-
-    fifteen = Gtk.MenuItem(label="15 min")
-    fifteen.connect("activate", set_inactive_time, 15)
-    inactive_time_menu.append(fifteen)
-    fifteen.show_all()
-
-    thirty = Gtk.MenuItem(label="30 min")
-    thirty.connect("activate", set_inactive_time, 30)
-    inactive_time_menu.append(thirty)
-    thirty.show_all()
-
-    sixty = Gtk.MenuItem(label="60 min")
-    sixty.connect("activate", set_inactive_time, 60)
-    inactive_time_menu.append(sixty)
-    sixty.show_all()
-
-    ninety = Gtk.MenuItem(label="90 min")
-    ninety.connect("activate", set_inactive_time, 90)
-    inactive_time_menu.append(ninety)
-    ninety.show_all()
-
-    return inactive_time_menu
-
-
-def led_menu():
-    ledmenu = Gtk.Menu()
-
-    off = Gtk.MenuItem(label="off")
-    off.connect("activate", set_led, 0)
-    ledmenu.append(off)
-    off.show_all()
-
-    on = Gtk.MenuItem(label="on")
-    on.connect("activate", set_led, 1)
-    ledmenu.append(on)
-    on.show_all()
-
-    return ledmenu
 
 
 def switch_menu():
@@ -361,6 +295,10 @@ def refresh(dummy):
     change_label(status)
     change_chatmix(status)
     change_visibility(status)
+    for setting_menu in setting_menus:
+        setting_menu.update(status)
+    if low_battery_alert.check(status):
+        notify_low_battery(status)
 
     # return True to keep the timer running
     return True
@@ -400,6 +338,8 @@ if __name__ == "__main__":
     parser.add_argument('--battery-icon', action='store_true', dest='battery_icon',
                         help='Draw the battery level into the icon, for panels that do not show '
                              'indicator labels (e.g. COSMIC)')
+    parser.add_argument('--low-battery', metavar='<percent>', type=int, default=20, dest='low_battery',
+                        help='Show a notification when the charge drops to this level, 0 to disable (default: 20)')
     parser.add_argument("--verbose", help="Increase output verbosity", action="store_true")
     args = parser.parse_args()
 
@@ -407,10 +347,13 @@ if __name__ == "__main__":
 
     if not HEADSETCONTROL_BINARY:
         parser.print_usage()
-        exit(2);
+        exit(2)
 
     if args.switch_command is not None:
         SWITCHSOUND_BINARY = args.switch_command
+
+    saved_settings = SavedSettings()
+    low_battery_alert = LowBatteryAlert(args.low_battery)
 
     ind = appindicator.Indicator.new(
         APPINDICATOR_ID,
@@ -439,23 +382,10 @@ if __name__ == "__main__":
     chatmix = menu_items
     capability_items.append((menu_items, 'CAP_CHATMIX_STATUS'))
 
-    menu_items = Gtk.MenuItem(label="Sidetone")
-    menu.append(menu_items)
-    menu_items.show_all()
-    menu_items.set_submenu(sidetone_menu())
-    capability_items.append((menu_items, 'CAP_SIDETONE'))
-
-    menu_items = Gtk.MenuItem(label="LED")
-    menu.append(menu_items)
-    menu_items.show_all()
-    menu_items.set_submenu(led_menu())
-    capability_items.append((menu_items, 'CAP_LIGHTS'))
-
-    menu_items = Gtk.MenuItem(label="Inactive time")
-    menu.append(menu_items)
-    menu_items.show_all()
-    menu_items.set_submenu(inactive_time_menu())
-    capability_items.append((menu_items, 'CAP_INACTIVE_TIME'))
+    for setting in SETTINGS:
+        setting_menu = SettingMenu(setting)
+        menu.append(setting_menu.item)
+        setting_menus.append(setting_menu)
 
     if args.switch_command is not None:
         menu_items = Gtk.MenuItem(label="Switch")
