@@ -5,8 +5,8 @@ import os
 import subprocess
 from dataclasses import dataclass
 
-# seconds; HeadsetControl itself gives up on a silent headset after 5
-TIMEOUT = 15
+# seconds; HeadsetControl waits up to 5 for each value it reads from a silent headset
+TIMEOUT = 30
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,7 @@ class Status:
     capabilities: frozenset = frozenset()
     battery_status: str = None
     battery_level: int = None
+    battery_error: str = None
     chatmix: int = None
     sidetone: int = None
     presets: tuple = ()
@@ -29,9 +30,10 @@ class Status:
     def online(self):
         if self.device_id is None:
             return False
-        # the dongle answers for a headset that is off; only the battery gives it away
-        return (self.battery_status in ('BATTERY_AVAILABLE', 'BATTERY_CHARGING')
-                or 'CAP_BATTERY_STATUS' not in self.capabilities)
+        # The dongle answers for a headset that is off; only the battery gives it away. Any other
+        # failure to read the battery is reported the same way, so look at the error too.
+        return self.battery_status != 'BATTERY_UNAVAILABLE' or (
+            self.battery_error is not None and 'offline' not in self.battery_error)
 
     @property
     def charge_text(self):
@@ -58,6 +60,12 @@ def run_json(binary, *arguments):
     return data if isinstance(data, dict) else None
 
 
+def preset_names(device):
+    # some headsets have only a number of presets, without names
+    return tuple(device.get('equalizer_presets')
+                 or (f'preset {number + 1}' for number in range(device.get('equalizer_presets_count') or 0)))
+
+
 def read_status(binary):
     """Read everything about the first headset in one call. Never raises for bad output."""
     data = run_json(binary)
@@ -69,9 +77,10 @@ def read_status(binary):
             capabilities=frozenset(device.get('capabilities') or ()),
             battery_status=battery.get('status'),
             battery_level=battery.get('level'),
+            battery_error=(device.get('errors') or {}).get('battery'),
             chatmix=device.get('chatmix'),
             sidetone=(device.get('sidetone') or {}).get('level'),
-            presets=tuple(device.get('equalizer_presets') or ()),
+            presets=preset_names(device),
             active_preset=device.get('equalizer_preset'),
         )
     except (AttributeError, IndexError, KeyError, TypeError):
@@ -79,11 +88,15 @@ def read_status(binary):
 
 
 # HeadsetControl does not report how many sidetone steps a headset has. These are the values its
-# driver uses for the eleven steps of the Arctis Nova 5 and 5X.
+# drivers report for each step, so the mark always matches the choice.
 NOVA5_SIDETONE = (0, 16, 27, 38, 49, 60, 71, 82, 93, 104, 128)
 SIDETONE_CHOICES = {
-    device: tuple(('off' if step == 0 else str(step), value) for step, value in enumerate(NOVA5_SIDETONE))
-    for device in ('1038:2232', '1038:2253')
+    device: tuple(('off' if step == 0 else str(step), value) for step, value in enumerate(values))
+    for device, values in {
+        '1038:2232': NOVA5_SIDETONE,        # Arctis Nova 5
+        '1038:2253': NOVA5_SIDETONE,        # Arctis Nova 5X
+        '1038:227e': (0, 43, 85, 128),      # Arctis Nova 7 Gen 2
+    }.items()
 }
 DEFAULT_SIDETONE_CHOICES = (('off', 0), ('low', 32), ('medium', 64), ('high', 96), ('max', 128))
 
@@ -193,6 +206,10 @@ class LowBatteryAlert:
     def __init__(self, threshold):
         self.threshold = threshold
         self.armed = threshold > 0
+
+    def rearm(self):
+        """Warn again at the next check, for when the notification could not be shown."""
+        self.armed = True
 
     def check(self, status):
         if self.threshold <= 0:

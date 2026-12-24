@@ -42,7 +42,7 @@ class ReadStatusTest(FakeBinaryTest):
 
     def test_offline(self):
         status = self.read(nova5(status='partial', battery={'status': 'BATTERY_UNAVAILABLE', 'level': -1},
-                                 errors={'battery': 'Headset not connected'}))
+                                 errors={'battery': 'Device is offline or not responding'}))
         self.assertFalse(status.online)
         self.assertEqual(status.charge_text, 'Off')
         # still known, so the menus stay visible
@@ -52,8 +52,21 @@ class ReadStatusTest(FakeBinaryTest):
         for state in ('BATTERY_TIMEOUT', 'BATTERY_ERROR'):
             with self.subTest(state):
                 status = self.read(nova5(battery={'status': state, 'level': -1}))
-                self.assertFalse(status.online)
+                self.assertTrue(status.online)
                 self.assertEqual(status.charge_text, 'N/A')
+
+    def test_failed_battery_read_does_not_count_as_off(self):
+        # HeadsetControl reports every battery error as unavailable
+        status = self.read(nova5(status='partial', battery={'status': 'BATTERY_UNAVAILABLE', 'level': -1},
+                                 errors={'battery': 'Timed out reading from device'}))
+        self.assertTrue(status.online)
+
+    def test_unavailable_battery_without_an_error_counts_as_off(self):
+        self.assertFalse(self.read(nova5(battery={'status': 'BATTERY_UNAVAILABLE', 'level': -1})).online)
+
+    def test_presets_without_names_are_numbered(self):
+        status = self.read(nova5(equalizer_presets=None, equalizer_presets_count=3))
+        self.assertEqual(status.presets, ('preset 1', 'preset 2', 'preset 3'))
 
     def test_valid_json_counts_even_with_an_error_exit(self):
         self.assertTrue(self.read(nova5(), exit_code=1).online)
@@ -76,7 +89,7 @@ class ReadStatusTest(FakeBinaryTest):
 
     def test_battery_only_headset(self):
         status = self.read(nova5(capabilities=['CAP_BATTERY_STATUS'], chatmix=None, sidetone=None,
-                                 equalizer_presets=None))
+                                 equalizer_presets=None, equalizer_presets_count=None))
         self.assertTrue(status.online)
         self.assertIsNone(status.chatmix)
         self.assertIsNone(status.sidetone)

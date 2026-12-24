@@ -27,6 +27,12 @@ class ChoicesTest(FakeBinaryTest):
         choices = BY_NAME['sidetone'].choices(self.status(id_product='0x12ad'))
         self.assertEqual([value for _, value in choices], [0, 32, 64, 96, 128])
 
+    def test_nova7_gen2_sidetone_marks_what_was_picked(self):
+        # its four steps are read back as exactly these values
+        setting = BY_NAME['sidetone']
+        status = self.status(id_product='0x227e')
+        self.assertEqual([value for _, value in setting.choices(status)], [0, 43, 85, 128])
+
     def test_presets_come_from_the_headset(self):
         self.assertEqual(BY_NAME['equalizer_preset'].choices(self.status()),
                          (('Flat', 0), ('Bass', 1), ('Focus', 2), ('Smiley', 3)))

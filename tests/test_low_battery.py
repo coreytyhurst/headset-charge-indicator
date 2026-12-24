@@ -32,6 +32,12 @@ class LowBatteryAlertTest(unittest.TestCase):
         self.assertEqual(self.alerts(20, battery(20), battery(-1, 'BATTERY_UNAVAILABLE'), Status(), battery(19)),
                          [True, False, False, False])
 
+    def test_rearm_repeats_an_alert_that_was_not_shown(self):
+        alert = LowBatteryAlert(20)
+        self.assertTrue(alert.check(battery(15)))
+        alert.rearm()
+        self.assertTrue(alert.check(battery(14)))
+
     def test_zero_turns_it_off(self):
         self.assertEqual(self.alerts(0, battery(1), battery(0)), [False, False])
 

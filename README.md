@@ -21,7 +21,7 @@
 >
 > Good to know:
 >
-> * HeadsetControl 3.0 or newer is required.
+> * HeadsetControl 3.1 or newer is required.
 > * Most settings can't be read back from the headset. For those the menu marks the last value you
 >   picked here, and marks nothing until you pick one.
 > * Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
@@ -68,7 +68,7 @@ Sometimes `pygobject` might also be needed, but other distributions are untested
 Follow the instructions at https://github.com/Sapd/HeadsetControl/ for building the binary and
 note down the path to it.
 
-Version 3.0 or newer is required. You can test it manually via `headsetcontrol -b`, this should print the current
+Version 3.1 or newer is required. You can test it manually via `headsetcontrol -b`, this should print the current
 battery level to the console if your headset is supported.
 
 ### Starting the AppIndicator automatically 

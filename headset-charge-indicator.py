@@ -189,9 +189,9 @@ class SettingMenu:
         if status.device_id is None:
             return
         self.status = status
-        self.item.set_visible(self.setting.capability in status.capabilities)
 
         choices = self.setting.choices(status)
+        self.item.set_visible(self.setting.capability in status.capabilities and bool(choices))
         if choices != self.choices:
             self.build(choices)
         self.update_marks()
@@ -231,11 +231,18 @@ class SettingMenu:
 
 
 def notify_low_battery(status):
+    """Returns False if it is worth trying again, e.g. when the desktop is still starting."""
     try:
-        run(['notify-send', '--app-name=Headset', '--icon=battery-low', 'Headset battery low',
-             f'{status.charge_text} left'], timeout=5, check=False)
-    except (OSError, SubprocessError) as e:
+        result = run(['notify-send', '--app-name=Headset', '--icon=battery-low', 'Headset battery low',
+                      f'{status.charge_text} left'], timeout=5, check=False)
+        return result.returncode == 0
+    except OSError as e:
+        # notify-send is not installed
         print(e)
+        return True
+    except SubprocessError as e:
+        print(e)
+        return False
 
 
 def switch_sound(dummy, level):
@@ -297,8 +304,8 @@ def refresh(dummy):
     change_visibility(status)
     for setting_menu in setting_menus:
         setting_menu.update(status)
-    if low_battery_alert.check(status):
-        notify_low_battery(status)
+    if low_battery_alert.check(status) and not notify_low_battery(status):
+        low_battery_alert.rearm()
 
     # return True to keep the timer running
     return True
