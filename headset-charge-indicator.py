@@ -305,6 +305,7 @@ def refresh(dummy):
 
 
 def quit_app(source):
+    print("Exit chosen in the menu")
     Gtk.main_quit()
 
 
@@ -382,6 +383,17 @@ if __name__ == "__main__":
     chatmix = menu_items
     capability_items.append((menu_items, 'CAP_CHATMIX_STATUS'))
 
+    # Keep Exit above the submenus. COSMIC opens them inline, and a click on another submenu only closes
+    # the open one, so the rows below move up under the pointer. A second click must not hit Exit.
+    menu_items = Gtk.MenuItem(label="Exit")
+    menu.append(menu_items)
+    menu_items.connect("activate", quit_app)
+    menu_items.show_all()
+
+    menu_items = Gtk.SeparatorMenuItem()
+    menu.append(menu_items)
+    menu_items.show()
+
     for setting in SETTINGS:
         setting_menu = SettingMenu(setting)
         menu.append(setting_menu.item)
@@ -392,11 +404,6 @@ if __name__ == "__main__":
         menu.append(menu_items)
         menu_items.show_all()
         menu_items.set_submenu(switch_menu())
-
-    menu_items = Gtk.MenuItem(label="Exit")
-    menu.append(menu_items)
-    menu_items.connect("activate", quit_app)
-    menu_items.show_all()
 
     ind.set_menu(menu)
 
