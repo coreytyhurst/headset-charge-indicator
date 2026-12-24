@@ -16,6 +16,8 @@ from sys import argv, exit
 from subprocess import check_output, CalledProcessError
 from gi import require_version
 
+from headsetcontrol import read_status
+
 require_version('Gtk', '3.0')
 from gi.repository import Gtk, GLib
 
@@ -36,10 +38,7 @@ HEADSETCONTROL_BINARY = None
 global SWITCHSOUND_BINARY
 SWITCHSOUND_BINARY = None
 
-OPTION_CAPABILITIES = '-?'
-OPTION_BATTERY = '-b'
 OPTION_SILENT = '-c'
-OPTION_CHATMIX = '-m'
 OPTION_SIDETONE = '-s'
 OPTION_LED = '-l'
 OPTION_INACTIVE_TIME = '-i'
@@ -52,6 +51,9 @@ global charge
 charge = None
 global prevSwitch
 prevSwitch = 0
+
+# menu items to show only if the headset has the capability
+capability_items = []
 
 # Some panels (e.g. COSMIC) show only the indicator icon and ignore its label.
 # With --battery-icon the charge is drawn into the icon as seven-segment digits.
@@ -149,58 +151,24 @@ def change_icon():
             ind.set_icon_full("monitor", "Monitor")
             prevSwitch = 5
 
-def fetch_capabilities():
-    try:
-        # ask HeadsetControl for the available capabilities for the current headset
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_CAPABILITIES, OPTION_SILENT])
-        if args.verbose:
-            print('Cap: ' + str(output, 'utf-8'))
-
-        return output
-    except CalledProcessError as e:
-        print(e)
-        return "all"
-
-
-def change_label():
-    try:
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_BATTERY, OPTION_SILENT])
-        if args.verbose:
-            print('Bat: ' + str(output, 'utf-8'))
-
-        # -1 indicates "Battery is charging"
-        if int(output) == -1:
-            text = 'Chg'
-        # -2 indicates "Battery is unavailable"
-        elif int(output) == -2:
-            text = 'Off'
-        elif int(output) < 100:
-            text = str(output, 'utf-8') + '%'
-        else:
-            text = str(output, 'utf-8') + '%'
-    except (CalledProcessError, ValueError) as e:
-        # ValueError: headsetcontrol prints nothing when the headset does not
-        # respond. Uncaught, it would end the refresh timer and freeze the icon.
-        print(e)
-        text = 'N/A'
-
+def change_label(status):
+    text = status.charge_text
     ind.set_label(text, '999%')
-    charge.get_child().set_text('Charge: ' + text)
+    charge.set_label('Charge: ' + ('Charging' if status.charging else text))
     if args.battery_icon:
-        set_battery_icon(text.rstrip('%').strip())
+        set_battery_icon(text.rstrip('%'))
 
 
-def change_chatmix():
-    global chatmix
+def change_chatmix(status):
+    chatmix.set_label('ChatMix: ' + ('N/A' if status.chatmix is None else str(status.chatmix)))
 
-    try:
-        output = check_output([HEADSETCONTROL_BINARY, OPTION_CHATMIX, OPTION_SILENT])
-        if args.verbose:
-            print("ChatMix: " + str(output, 'utf-8'))
-        chatmix.get_child().set_text('ChatMix: ' + str(output, 'utf-8'))
-    except CalledProcessError as e:
-        print(e)
-        chatmix.get_child().set_text('ChatMix: N/A')
+
+def change_visibility(status):
+    # without a headset the capabilities are unknown, so leave the menus as they are
+    if status.device_id is None:
+        return
+    for item, capability in capability_items:
+        item.set_visible(capability in status.capabilities)
 
 
 def set_sidetone(dummy, level):
@@ -376,7 +344,7 @@ def switch_menu():
     switchmenu.append(chat)
     chat.show_all()
 
-    monitor = Gtk.MenuItem(label="Monintor")
+    monitor = Gtk.MenuItem(label="Monitor")
     monitor.connect("activate", switch_sound, 5)
     switchmenu.append(monitor)
     monitor.show_all()
@@ -385,14 +353,15 @@ def switch_menu():
 
 
 def refresh(dummy):
-    cap = fetch_capabilities()
+    status = read_status(HEADSETCONTROL_BINARY)
+    if args.verbose:
+        print(status)
 
     change_icon()
-    if "all" == cap or b'b' in cap:
-        change_label()
-    if "all" == cap or b'm' in cap:
-        change_chatmix()
-    
+    change_label(status)
+    change_chatmix(status)
+    change_visibility(status)
+
     # return True to keep the timer running
     return True
 
@@ -462,26 +431,31 @@ if __name__ == "__main__":
     menu.append(menu_items)
     menu_items.show_all()
     charge = menu_items
+    capability_items.append((menu_items, 'CAP_BATTERY_STATUS'))
 
-    menu_items = Gtk.MenuItem(label="Chat: -1")
+    menu_items = Gtk.MenuItem(label="ChatMix: -1")
     menu.append(menu_items)
     menu_items.show_all()
     chatmix = menu_items
+    capability_items.append((menu_items, 'CAP_CHATMIX_STATUS'))
 
     menu_items = Gtk.MenuItem(label="Sidetone")
     menu.append(menu_items)
     menu_items.show_all()
     menu_items.set_submenu(sidetone_menu())
+    capability_items.append((menu_items, 'CAP_SIDETONE'))
 
     menu_items = Gtk.MenuItem(label="LED")
     menu.append(menu_items)
     menu_items.show_all()
     menu_items.set_submenu(led_menu())
+    capability_items.append((menu_items, 'CAP_LIGHTS'))
 
     menu_items = Gtk.MenuItem(label="Inactive time")
     menu.append(menu_items)
     menu_items.show_all()
     menu_items.set_submenu(inactive_time_menu())
+    capability_items.append((menu_items, 'CAP_INACTIVE_TIME'))
 
     if args.switch_command is not None:
         menu_items = Gtk.MenuItem(label="Switch")
