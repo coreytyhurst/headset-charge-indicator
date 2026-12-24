@@ -9,27 +9,32 @@
 >
 > * `--battery-icon`: draws the battery percentage into the tray icon itself, for panels that ignore
 >   the indicator label (COSMIC, and possibly others, see below).
+> * Works with HeadsetControl 4.x, reading everything through its JSON output in one call per refresh.
+> * New menus: microphone volume, mute LED brightness, volume limiter and equalizer preset.
+> * Menus mark the current value, and only show what your headset supports.
+> * A notification when the battery runs low (`--low-battery`).
 >
 > **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
 > HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
 > work on other headsets and desktops the way the original does, but there are no promises. Reports
 > of what works and what breaks are welcome as issues.
 >
-> Known gaps with HeadsetControl 4.x (not fixed yet):
+> Good to know:
 >
-> * The capability check uses `-?`, which HeadsetControl 4.x removed. The check fails, so every menu
->   is shown whether or not your headset supports it (for example "LED" on the Nova 5, which has
->   no lights).
-> * Reads use the `-c` short output, which 4.x deprecates. It still works but logs a warning on
->   every refresh.
-> * The sidetone menu offers 5 levels and doesn't show the current one.
+> * HeadsetControl 3.0 or newer is required.
+> * Most settings can't be read back from the headset. For those the menu marks the last value you
+>   picked here, and marks nothing until you pick one.
+> * Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
+>   `headsetcontrol --parametric-equalizer`.
 
 A simple app-indicator for GNOME desktops to provide support for controlling some features of
 various wireless headsets.
 
 ![Screenshot](headset-charge-indicator.png)
 
-It supports displaying the battery charge, turning on/off LEDs and adjusting the sidetone level of the microphone. 
+It supports displaying the battery charge and changing these settings, as far as your headset has them: sidetone,
+microphone volume, mute LED brightness, volume limiter, equalizer preset, LEDs and the inactive time after which the
+headset switches itself off. 
 
 It additionally supports displaying the 'chat-mix' level of Steelseries Arctis headphones.
 
@@ -63,7 +68,7 @@ Sometimes `pygobject` might also be needed, but other distributions are untested
 Follow the instructions at https://github.com/Sapd/HeadsetControl/ for building the binary and
 note down the path to it.
 
-You can test the helper application manually via `headsetcontrol -b -c`, this should print the current
+Version 3.0 or newer is required. You can test it manually via `headsetcontrol -b`, this should print the current
 battery level to the console if your headset is supported.
 
 ### Starting the AppIndicator automatically 
@@ -94,7 +99,8 @@ as well as setting audio input to the correct microphone.
 
 ```
 $ ./headset-charge-indicator.py -h
-usage: headset-charge-indicator.py [-h] [--headsetcontrol-binary <path to headsetcontrol binary>] [--switch-command <device switch command>] [--verbose]
+usage: headset-charge-indicator.py [-h] [--headsetcontrol-binary <path to headsetcontrol binary>] [--switch-command <device switch command>] [--battery-icon]
+                                   [--low-battery <percent>] [--verbose]
 
     Simple AppIndicator which uses the HeadsetControl application from https://github.com/Sapd/HeadsetControl/ for retrieving charge information for wireless headsets and displays it as app-indicator
     
@@ -108,6 +114,8 @@ optional arguments:
   --switch-command <device switch command>
                         Optional command to switch between Laptop, Headset and other devices
   --battery-icon        Draw the battery level into the icon, for panels that do not show indicator labels (e.g. COSMIC)
+  --low-battery <percent>
+                        Show a notification when the charge drops to this level, 0 to disable (default: 20)
   --verbose             Increase output verbosity
 ```
 
@@ -124,6 +132,18 @@ because some panels cache an icon by its path.
 To use it at login, add the flag to the `Exec=` line of the autostart entry that `install.sh` creates:
 
     Exec=/path/to/headset-charge-indicator.py --battery-icon
+
+### Low battery notification (`--low-battery`)
+
+One notification is shown when the charge drops to 20%, and not again until the headset has been charged. Use
+`--low-battery 10` for another level or `--low-battery 0` to turn it off. It needs the `notify-send` command, on
+Ubuntu/Debian from the package `libnotify-bin`.
+
+### Saved values
+
+The values you pick are kept in `~/.local/state/headset-charge-indicator/settings.json`, only to mark them in the
+menu. They are never sent to the headset on their own. The Arctis Nova 5 kept its settings when the
+headset and dongle were restarted (not yet confirmed for the inactive time).
 
 ## Supported Headsets
 
@@ -155,7 +175,9 @@ Currently known behavior/support:
 * OpenBox: ??
 * COSMIC (Pop!_OS 24.04): Works, but the panel ignores the label, so the percentage only shows with
   `--battery-icon`. The required libraries (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`) were
-  already installed on a stock Pop!_OS 24.04. Autostart through `install.sh` works too. *(fork, tested)*
+  already installed on a stock Pop!_OS 24.04. Autostart through `install.sh` works too.
+  COSMIC opens submenus in place: while one is open, the first click on another only closes it, so click again.
+  *(fork, tested)*
 * Cinnamon, KDE/Plasma, LXDE: the "percentage is not displayed" cases above may be fixed by
   `--battery-icon`, but that hasn't been tested. *(fork, untested)*
 
@@ -176,6 +198,8 @@ The following information was helpful in developing this tool:
 * https://wiki.ubuntu.com/DesktopExperienceTeam/ApplicationIndicators#Typical_usage_.28C_version.29
 * http://candidtim.github.io/appindicator/2014/09/13/ubuntu-appindicator-step-by-step.html
 * http://net3d.free.fr/html/AppIndicator-0.1.gir/AppIndicator.Indicator.html
+
+Run the tests with `python3 -m unittest discover tests`. They need neither a headset nor a desktop.
 
 The python application will print out some information to standard-output which may give some
 more information if things go wrong.
