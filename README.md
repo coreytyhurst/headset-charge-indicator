@@ -142,8 +142,8 @@ Ubuntu/Debian from the package `libnotify-bin`.
 ### Saved values
 
 The values you pick are kept in `~/.local/state/headset-charge-indicator/settings.json`, only to mark them in the
-menu. They are never sent to the headset on their own. The Arctis Nova 5 kept its settings when the
-headset and dongle were restarted (not yet confirmed for the inactive time).
+menu. They are never sent to the headset on their own. The Arctis Nova 5 keeps its settings when the
+headset and dongle are restarted.
 
 ## Supported Headsets
 
