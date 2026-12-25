@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -22,6 +23,18 @@ class RunSwitchCommandTest(FakeBinaryTest):
     def test_stuck_command(self):
         with mock.patch.object(switchsound, 'TIMEOUT', 0.2):
             self.assertIsNone(run_switch_command(self.fake_binary('', sleep=5), -1))
+
+    def test_stuck_command_takes_its_children_along(self):
+        marker = os.path.join(self.dir, 'marker')
+        path = os.path.join(self.dir, 'switch')
+        with open(path, 'w', encoding='utf-8') as f:
+            # not "exec", so the shell waits for a child process, as a script that calls pactl does
+            f.write(f'#!/bin/sh\n(sleep 0.6; touch "{marker}")\ntrue\n')
+        os.chmod(path, 0o755)
+        with mock.patch.object(switchsound, 'TIMEOUT', 0.2):
+            self.assertIsNone(run_switch_command(path, 2))
+        time.sleep(0.8)
+        self.assertFalse(os.path.exists(marker))
 
 
 if __name__ == '__main__':

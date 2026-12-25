@@ -103,6 +103,8 @@ class SettingMenu:
         self.items = {}
         # set while the marks change, because that emits "activate" like a click does
         self.updating = False
+        # clicked values that are not applied yet, oldest first
+        self.pending = []
         self.submenu = Gtk.Menu()
         # hidden until a headset that supports it is found
         self.item = Gtk.MenuItem(label=setting.label)
@@ -136,7 +138,8 @@ class SettingMenu:
 
     def update_marks(self):
         saved = saved_settings.get(self.status.device_id).get(self.setting.name)
-        current = self.setting.current(self.status, saved)
+        # a refresh from before the click still has the old value, so don't let it move the mark back
+        current = self.pending[-1] if self.pending else self.setting.current(self.status, saved)
         self.updating = True
         for value, item in self.items.items():
             item.set_active(value == current)
@@ -146,13 +149,16 @@ class SettingMenu:
         if self.updating:
             return
         device_id = self.status.device_id
+        self.pending.append(value)
+        self.update_marks()
 
         def done(succeeded):
+            self.pending.pop(0)
             if args.verbose or not succeeded:
                 print(f"Set {self.setting.name} to {value}: {'ok' if succeeded else 'failed'}")
             if succeeded:
                 saved_settings.set(device_id, self.setting.name, value)
-            # the click has moved the mark already, so refresh even if it failed
+            # show what the headset has now, also if it failed
             refresh(None)
 
         worker.submit(lambda: apply_setting(HEADSETCONTROL_BINARY, device_id, self.setting, value), done)

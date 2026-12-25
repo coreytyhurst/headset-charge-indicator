@@ -36,10 +36,41 @@ quote() {
     printf '"%s"' "$s"
 }
 
-force=
+fail() {
+    echo "$1" >&2
+    echo "Nothing was changed. See ./install.sh --help" >&2
+    exit 2
+}
+
 flags=
-for argument in "$@"; do
-    case "$argument" in
+add_flag() {
+    local argument
+    for argument in "$@"; do
+        if [[ $argument =~ ^[A-Za-z0-9_./:=-]+$ ]]; then
+            flags+=" $argument"
+        else
+            flags+=" $(quote "$argument")"
+        fi
+    done
+}
+
+# A mistake in the entry would only show at the next login, as a missing icon. So check the options here.
+force=
+while (($#)); do
+    option=$1
+    shift
+    case "$option" in
+        --low-battery=*|--switch-command=*|--headsetcontrol-binary=*)
+            # split --option=value
+            set -- "${option#*=}" "$@"
+            option=${option%%=*}
+            ;;
+        --low-battery|--switch-command|--headsetcontrol-binary)
+            (($#)) || fail "$option needs a value"
+            ;;
+    esac
+
+    case "$option" in
         -h|--help)
             usage
             exit
@@ -52,12 +83,24 @@ for argument in "$@"; do
         --force)
             force=1
             ;;
+        --battery-icon|--verbose)
+            add_flag "$option"
+            ;;
+        --low-battery)
+            [[ $1 =~ ^[0-9]+$ ]] || fail "$option needs a number, not: $1"
+            add_flag "$option" "$1"
+            shift
+            ;;
+        --switch-command|--headsetcontrol-binary)
+            command=$1
+            shift
+            [[ -n $(type -P -- "$command") ]] || fail "$option: there is no command $command"
+            # the current directory is a different one at login
+            [[ $command != */* ]] || command=$(realpath -s -- "$command")
+            add_flag "$option" "$command"
+            ;;
         *)
-            if [[ $argument =~ ^[A-Za-z0-9_./:=-]+$ ]]; then
-                flags+=" $argument"
-            else
-                flags+=" $(quote "$argument")"
-            fi
+            fail "Unknown option: $option"
             ;;
     esac
 done

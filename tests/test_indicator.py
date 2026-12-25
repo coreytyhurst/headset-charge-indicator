@@ -10,7 +10,7 @@ from unittest import mock
 
 from helpers import HERE, FakeBinaryTest, nova5
 
-from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, read_status
+from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings
 from worker import Worker
 
 try:
@@ -22,6 +22,44 @@ except (ImportError, SystemExit):
 
 ON = {'status': 'BATTERY_AVAILABLE', 'level': 42}
 OFF = {'status': 'BATTERY_UNAVAILABLE', 'level': -1}
+
+
+class FakeItem:
+    """Like a GTK menu item, a change of the mark by the program counts as a click too."""
+
+    def __init__(self, label):
+        self.active, self.sensitive, self.visible, self.on_activate = False, True, False, None
+
+    def connect(self, signal, function, value):
+        self.on_activate = lambda: function(self, value)
+
+    def set_active(self, active):
+        if active != self.active:
+            self.active = active
+            self.on_activate()
+
+    def click(self):
+        self.set_active(not self.active)
+
+    def set_sensitive(self, sensitive):
+        self.sensitive = sensitive
+
+    def set_visible(self, visible):
+        self.visible = visible
+
+    def set_draw_as_radio(self, radio):
+        pass
+
+    def set_submenu(self, menu):
+        pass
+
+    def show(self):
+        self.visible = True
+
+
+class FakeGtk:
+    MenuItem = CheckMenuItem = FakeItem
+    Menu = mock.Mock
 
 
 @unittest.skipUnless(HAVE_LIBS, 'the GTK libraries are not installed')
@@ -81,17 +119,69 @@ class IndicatorTest(FakeBinaryTest):
         self.assertTrue(result)
         self.app.charge.set_label.assert_not_called()
 
-    def test_setting_is_applied_and_saved_then_everything_is_read_again(self):
+    def setting_menu(self, name, succeeds=True):
+        """A menu for one setting of a headset that is on, with stand-ins for its widgets."""
+        patcher = mock.patch.object(self.app, 'Gtk', FakeGtk)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.app.saved_settings = SavedSettings(os.path.join(self.dir, 'settings.json'))
-        binary = self.fake_binary({**nova5(battery=ON), 'actions': [{'status': 'success'}]})
-        self.app.HEADSETCONTROL_BINARY = binary
-        setting = next(setting for setting in SETTINGS if setting.name == 'volume_limiter')
-        menu = mock.Mock(setting=setting, status=read_status(binary), updating=False)
-        self.app.SettingMenu.choose(menu, None, 1)
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(
+            {**nova5(battery=ON), 'actions': [{'status': 'success' if succeeds else 'failure'}]})
+        menu = self.app.SettingMenu(next(setting for setting in SETTINGS if setting.name == name))
+        self.app.setting_menus.append(menu)
+        self.refresh()
+        return menu
+
+    def marked(self, menu):
+        return [value for value, item in menu.items.items() if item.active]
+
+    def test_setting_is_applied_and_saved_then_everything_is_read_again(self):
+        menu = self.setting_menu('volume_limiter')
+        self.assertEqual(self.marked(menu), [])
+        menu.items[1].click()
         self.deliver_next()
         self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
         self.deliver_next()
-        self.assertEqual(self.calls()[1:], ['-d 1038:2232 --volume-limiter 1 -o json', '-o json'])
+        self.assertEqual(self.marked(menu), [1])
+        self.assertEqual(self.calls(), ['-o json', '-d 1038:2232 --volume-limiter 1 -o json', '-o json'])
+
+    def test_failed_setting_is_not_saved_and_the_mark_goes_back(self):
+        menu = self.setting_menu('volume_limiter', succeeds=False)
+        self.app.saved_settings.set('1038:2232', 'volume_limiter', 0)
+        menu.items[1].click()
+        self.deliver_next()
+        self.deliver_next()
+        self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 0})
+        self.assertEqual(self.marked(menu), [0])
+
+    def test_mark_stays_on_the_last_click_while_older_values_arrive(self):
+        # sidetone is read from the headset, which reports 0
+        menu = self.setting_menu('sidetone')
+        self.app.refresh(None)
+        menu.items[60].click()
+        menu.items[128].click()
+        self.assertEqual(self.marked(menu), [128])
+        # the refresh from before the clicks, then the first setting
+        for _ in range(2):
+            self.deliver_next()
+            self.assertEqual(self.marked(menu), [128])
+        # the second setting, and the refresh after it: now the headset's own value counts again
+        self.deliver_next()
+        self.deliver_next()
+        while not self.delivered.empty() or self.app.worker.waiting:
+            self.deliver_next()
+        self.assertEqual(self.marked(menu), [0])
+
+    def test_settings_are_disabled_while_the_headset_is_off(self):
+        menu = self.setting_menu('volume_limiter')
+        self.assertTrue(menu.item.sensitive)
+        self.headset(OFF)
+        self.refresh()
+        self.assertFalse(menu.item.sensitive)
+        self.assertTrue(menu.item.visible)
+
+    def test_unsupported_setting_is_hidden(self):
+        self.assertFalse(self.setting_menu('led').item.visible)
 
     def test_low_battery_alert_that_was_not_shown_is_repeated(self):
         self.app.low_battery_alert = LowBatteryAlert(50)
