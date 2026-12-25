@@ -9,6 +9,6 @@ cat <<EOF >~/.config/autostart/headset-charge-indicator.desktop
 [Desktop Entry]
 Name=Wireless headset app-indicator
 Type=Application
-Exec=${INDICATOR_APP_PATH}
+Exec=python3 "${INDICATOR_APP_PATH}"
 X-GNOME-Autostart-enabled=true
 EOF
