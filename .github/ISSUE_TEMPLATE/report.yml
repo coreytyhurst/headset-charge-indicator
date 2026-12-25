@@ -1,0 +1,60 @@
+name: Problem or test report
+description: Something does not work, or you tried it on another headset or desktop
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports that everything works are just as useful as problems.
+        Please run the commands below as your normal user, without `sudo`.
+  - type: input
+    id: headset
+    attributes:
+      label: Headset
+      description: Brand and model, and how it is connected. Write "fake" if you used HeadsetControl's test device.
+      placeholder: SteelSeries Arctis Nova 5, 2.4GHz dongle
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop
+      description: Name and version, plus any panel or extension that shows the icon.
+      placeholder: GNOME 46 with the AppIndicator extension
+    validations:
+      required: true
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution
+      placeholder: Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you see in the panel and in the menu, and what you expected. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of `headsetcontrol --version`
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Output of `headsetcontrol -o json`
+      description: >
+        Please look through it before posting. With HeadsetControl 4.4.0 and an Arctis Nova 5 it contains no serial
+        number, but other versions and headsets have not been checked.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: verbose
+    attributes:
+      label: Output of the indicator with `--verbose`
+      description: Start it from a terminal with `python3 headset-charge-indicator.py --verbose` and copy what it prints.
+      render: text
