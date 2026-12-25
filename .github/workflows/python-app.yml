@@ -4,7 +4,6 @@ on:
   push:
     branches: [ master ]
   pull_request:
-    branches: [ master ]
 
 permissions:
   contents: read
@@ -33,6 +32,26 @@ jobs:
 
     - name: Run the tests
       run: python -m unittest discover tests
+
+  # the runner's own Python, because the GTK libraries are not available to the ones above
+  desktop:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install what the README says
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends python3-gi gir1.2-ayatanaappindicator3-0.1
+
+    - name: Run the tests, including those that need GTK
+      run: |
+        /usr/bin/python3 -c 'from desktop_libs import load; load()'
+        /usr/bin/python3 -m unittest discover tests
+
+    - name: Check the shell scripts
+      run: shellcheck install.sh tests/fake-headset
 
   codeql:
     runs-on: ubuntu-latest

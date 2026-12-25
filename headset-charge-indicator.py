@@ -9,26 +9,17 @@
 # startup of the graphical desktop
 
 import argparse
-import os
-import tempfile
+import traceback
 from shutil import which
 from sys import exit
-from subprocess import check_output, run, CalledProcessError, SubprocessError
-from gi import require_version
+from subprocess import run, SubprocessError
 
+from desktop_libs import load
 from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, apply_setting, read_status
+from icons import battery_icon
+from switchsound import run_switch_command
 
-require_version('Gtk', '3.0')
-from gi.repository import Gtk, GLib
-
-try:
-    require_version('AyatanaAppIndicator3', '0.1')
-    from gi.repository import AyatanaAppIndicator3 as appindicator
-    print("Using AyatanaAppIndicator")
-except ValueError:
-    require_version('AppIndicator3', '0.1')
-    from gi.repository import AppIndicator3 as appindicator
-    print("Using AppIndicator")
+Gtk, GLib, appindicator = load()
 
 APPINDICATOR_ID = 'headset-charge-indicator'
 
@@ -44,120 +35,55 @@ global chatmix
 chatmix = None
 global charge
 charge = None
-global prevSwitch
-prevSwitch = 0
+# the last audio device the switch command reported
+global current_device
+current_device = None
+# icon and description per exit code of the switch command
+DEVICE_ICONS = {
+    1: ("audio-speakers", "Audio Card"),
+    2: ("audio-headset", "Headset"),
+    3: ("audio-headphones", "USB"),
+    4: ("audio-input-microphone", "Speakerphone"),
+    5: ("monitor", "Monitor"),
+}
 
 # menu items to show only if the headset has the capability
 capability_items = []
 # one SettingMenu per entry in SETTINGS
 setting_menus = []
 
-# Some panels (e.g. COSMIC) show only the indicator icon and ignore its label.
-# With --battery-icon the charge is drawn into the icon as seven-segment digits.
-# Digits are drawn as strokes, not SVG text, so no font is needed to render them.
-ICON_DIR = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir(), APPINDICATOR_ID)
-
-# segment endpoints in a cell 1 wide and 2 high
-SEGMENTS = {
-    'a': ((0, 0), (1, 0)),
-    'b': ((1, 0), (1, 1)),
-    'c': ((1, 1), (1, 2)),
-    'd': ((0, 2), (1, 2)),
-    'e': ((0, 1), (0, 2)),
-    'f': ((0, 0), (0, 1)),
-    'g': ((0, 1), (1, 1)),
-}
-DIGIT_SEGMENTS = {
-    '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg',
-    '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg',
-}
-# lightning bolt for "charging"
-BOLT_PATH = 'M13.5 3L6 13.5h5L9.5 21L18 10h-5.5z'
-
-
-def battery_icon_svg(digits):
-    count = len(digits)
-    # (digit width, gap between digits, stroke width) on a 24x24 canvas
-    width, gap, stroke = {1: (7, 0, 2.6), 2: (6.5, 3, 2.4)}.get(count, (5, 2.5, 2))
-    height = 14
-    top = (24 - height) / 2
-    left = (24 - (count * width + (count - 1) * gap)) / 2
-
-    path = []
-    for i, digit in enumerate(digits):
-        x = left + i * (width + gap)
-        for segment in DIGIT_SEGMENTS[digit]:
-            (ax, ay), (bx, by) = SEGMENTS[segment]
-            path.append(f'M{x + ax * width:g} {top + ay * height / 2:g}'
-                        f'L{x + bx * width:g} {top + by * height / 2:g}')
-
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-            f'<path d="{" ".join(path)}" fill="none" stroke="#bebebe" stroke-width="{stroke}"'
-            ' stroke-linecap="round" stroke-linejoin="round"/></svg>')
-
-
-def set_battery_icon(text):
-    if text.isdigit():
-        name = 'battery-' + text
-        svg = battery_icon_svg(text)
-    elif text == 'Chg':
-        name = 'battery-charging'
-        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-               f'<path d="{BOLT_PATH}" fill="#bebebe"/></svg>')
+def change_icon(status):
+    """The battery level wins if --battery-icon is set, then the audio device, then a plain headset."""
+    path = battery_icon(status.charge_text) if args.battery_icon else None
+    if path is not None:
+        ind.set_icon_full(path, "Headset charge: " + status.charge_text)
+    elif SWITCHSOUND_BINARY is not None:
+        ind.set_icon_full(*device_icon())
     else:
-        # headset off or not found
-        ind.set_icon_full("audio-headset", "Headset: " + text)
-        return
-
-    # a new file name per value, so the panel does not reuse a cached image
-    path = os.path.join(ICON_DIR, name + '.svg')
-    if not os.path.exists(path):
-        os.makedirs(ICON_DIR, exist_ok=True)
-        with open(path, 'w') as f:
-            f.write(svg)
-    ind.set_icon_full(path, "Headset charge: " + text)
+        ind.set_icon_full("audio-headset", "Headset: " + status.charge_text)
 
 
-def change_icon():
-    global prevSwitch
-    try:
-        if SWITCHSOUND_BINARY is not None:
-            check_output([SWITCHSOUND_BINARY, "-1"])
-            if prevSwitch == 0:
-                # exit 0 means we could not find out, so set some other icon
-                ind.set_icon_full("audio-card", "Audio Card")
-        elif not args.battery_icon:
-            # with --battery-icon, change_label() sets the icon instead
-            ind.set_icon_full("audio-headset", "Headset")
+def device_icon():
+    global current_device
+    code = run_switch_command(SWITCHSOUND_BINARY, -1)
+    if args.verbose:
+        print(f"Current audio device: {code}")
+    # 0 means the command could not find out, and None or a negative code that it failed
+    if code is not None and code > 0:
+        current_device = code if code in DEVICE_ICONS else 5
+    return DEVICE_ICONS.get(current_device, ("audio-card", "Audio Card"))
 
-    except CalledProcessError as e:
-        print("Response: " + str(e.returncode) + ": " + str(e))
-        if e.returncode == 1:
-            ind.set_icon_full("audio-speakers", "Audio Card")
-            prevSwitch = 1
-        elif e.returncode == 2:
-            ind.set_icon_full("audio-headset", "Headset")
-            prevSwitch = 2
-        elif e.returncode == 3:
-            ind.set_icon_full("audio-headphones", "USB")
-            prevSwitch = 3
-        elif e.returncode == 4:
-            ind.set_icon_full("audio-input-microphone", "Speakerphone")
-            prevSwitch = 4
-        else:
-            ind.set_icon_full("monitor", "Monitor")
-            prevSwitch = 5
 
 def change_label(status):
     text = status.charge_text
     ind.set_label(text, '999%')
     charge.set_label('Charge: ' + ('Charging' if status.charging else text))
-    if args.battery_icon:
-        set_battery_icon(text.rstrip('%'))
 
 
 def change_chatmix(status):
-    chatmix.set_label('ChatMix: ' + ('N/A' if status.chatmix is None else str(status.chatmix)))
+    # the dongle still reports a value for a headset that is off
+    known = status.online and status.chatmix is not None
+    chatmix.set_label('ChatMix: ' + (str(status.chatmix) if known else 'N/A'))
 
 
 def change_visibility(status):
@@ -248,13 +174,9 @@ def notify_low_battery(status):
 def switch_sound(dummy, level):
     if args.verbose:
         print("Switch sound to: " + str(level))
-    try:
-        output = check_output([SWITCHSOUND_BINARY, str(level)])
-        if args.verbose:
-            print("Result: " + str(output, 'utf-8'))
-    except CalledProcessError as e:
-        print("Result: " + str(e.output, 'utf-8'))
-        print(e)
+    code = run_switch_command(SWITCHSOUND_BINARY, level, show_output=args.verbose)
+    if code:
+        print(f"Switch command returned {code}")
 
     # refresh UI after switching
     refresh(None)
@@ -298,7 +220,7 @@ def refresh(dummy):
     if args.verbose:
         print(status)
 
-    change_icon()
+    change_icon(status)
     change_label(status)
     change_chatmix(status)
     change_visibility(status)
@@ -308,6 +230,15 @@ def refresh(dummy):
         low_battery_alert.rearm()
 
     # return True to keep the timer running
+    return True
+
+
+def on_timer():
+    try:
+        refresh(None)
+    except Exception:
+        # an exception would stop the timer for good
+        traceback.print_exc()
     return True
 
 
@@ -329,26 +260,23 @@ def locate_headsetcontrol_binary(binary_location):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="""
-    Simple AppIndicator which uses the HeadsetControl application from 
-    https://github.com/Sapd/HeadsetControl/ for retrieving charge information
-    for wireless headsets and displays it as app-indicator
-    
-    The application has two optional commandline arguments, one for the location of the
-    HeadsetControl binary and one for a command to switch between Laptop, Headset
-    and other devices.
+    Shows the battery charge of a wireless headset in the panel, with a menu to change its settings.
+    Uses HeadsetControl (https://github.com/Sapd/HeadsetControl/) to talk to the headset.
+
+    All options can be left out.
     """, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument('--headsetcontrol-binary', metavar='<path to headsetcontrol binary>', type=str,
-                        help='Optional path to headsetcontrol binary', required=False, default='headsetcontrol',
-                        dest='headsetcontrolbinary')
+                        help='Path to the headsetcontrol binary (default: search for it in $PATH)',
+                        required=False, default='headsetcontrol', dest='headsetcontrolbinary')
     parser.add_argument('--switch-command', metavar='<device switch command>', type=str,
-                        help='Optional command to switch between Laptop, Headset and other devices', required=False, default=None,
-                        dest='switch_command')
+                        help='Command that switches between audio devices, adds a "Switch" menu',
+                        required=False, default=None, dest='switch_command')
     parser.add_argument('--battery-icon', action='store_true', dest='battery_icon',
                         help='Draw the battery level into the icon, for panels that do not show '
-                             'indicator labels (e.g. COSMIC)')
+                             'indicator labels (e.g. COSMIC).\nTakes precedence over the icon for --switch-command')
     parser.add_argument('--low-battery', metavar='<percent>', type=int, default=20, dest='low_battery',
                         help='Show a notification when the charge drops to this level, 0 to disable (default: 20)')
-    parser.add_argument("--verbose", help="Increase output verbosity", action="store_true")
+    parser.add_argument("--verbose", help="Print what is read and changed", action="store_true")
     args = parser.parse_args()
 
     HEADSETCONTROL_BINARY = locate_headsetcontrol_binary(args.headsetcontrolbinary)
@@ -415,7 +343,7 @@ if __name__ == "__main__":
     ind.set_menu(menu)
 
     # update information every 60 seconds
-    GLib.timeout_add(60000, refresh, None)
+    GLib.timeout_add(60000, on_timer)
 
     # refresh values right away
     refresh(None)
