@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import os
 import queue
+import threading
 import time
 import unittest
 from unittest import mock
@@ -78,6 +79,14 @@ class IndicatorTest(FakeBinaryTest):
         self.app.ind, self.app.charge, self.app.chatmix = mock.Mock(), mock.Mock(), mock.Mock()
         self.delivered = queue.Queue()
         self.app.worker = Worker(self.delivered.put)
+        # runs before the temporary directory is removed, which a job may still be using
+        self.addCleanup(self.finish_jobs)
+
+    def finish_jobs(self):
+        """Wait until the worker has done everything it was given."""
+        finished = threading.Event()
+        self.app.worker.submit(finished.set)
+        self.assertTrue(finished.wait(5))
 
     def deliver_next(self):
         """Do what the main loop does with a result from the worker."""
@@ -167,8 +176,8 @@ class IndicatorTest(FakeBinaryTest):
             self.assertEqual(self.marked(menu), [128])
         # the second setting, and the refresh after it: now the headset's own value counts again
         self.deliver_next()
-        self.deliver_next()
-        while not self.delivered.empty() or self.app.worker.waiting:
+        self.finish_jobs()
+        while not self.delivered.empty():
             self.deliver_next()
         self.assertEqual(self.marked(menu), [0])
 
