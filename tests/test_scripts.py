@@ -1,6 +1,7 @@
 """Runs the scripts as a user would."""
 
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -62,9 +63,42 @@ class InstallTest(FakeBinaryTest):
         self.assertTrue(self.exec_line().endswith('.py" --battery-icon --low-battery 10'))
 
     def test_special_characters_are_quoted(self):
-        self.install('--switch-command', '/a b/100%/$x')
-        # as the desktop entry specification wants it: % doubled, $ escaped, and that backslash escaped again
-        self.assertTrue(self.exec_line().endswith(r' --switch-command "/a b/100%%/\\$x"'), self.exec_line())
+        self.install('--switch-command', self.command('a "b" 100% $x'))
+        # as the desktop entry specification wants it: % doubled, quotes and $ escaped, and backslashes escaped again
+        self.assertTrue(self.exec_line().endswith(r'/a \\"b\\" 100%% \\$x"'), self.exec_line())
+
+    def command(self, name):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('#!/bin/sh\n')
+        os.chmod(path, 0o755)
+        return path
+
+    def test_mistakes_are_reported_instead_of_installed(self):
+        for arguments in (['--unistall'], ['--batery-icon'], ['stray'], ['--low-battery'], ['--low-battery', 'x'],
+                          ['--switch-command'], ['--switch-command', '/nonexistent/switch'],
+                          ['--headsetcontrol-binary', 'no-such-command']):
+            with self.subTest(arguments):
+                self.install(*arguments, code=2)
+                self.assertFalse(os.path.exists(self.entry))
+
+    def test_relative_paths_become_absolute(self):
+        # the indicator is not started in this directory at login
+        path = self.command('switch.sh')
+        self.install('--switch-command', os.path.relpath(path))
+        self.assertTrue(self.exec_line().endswith(f' --switch-command {path}'), self.exec_line())
+        self.install('--force', '--switch-command=' + os.path.relpath(path))
+        self.assertTrue(self.exec_line().endswith(f' --switch-command {path}'), self.exec_line())
+
+    def test_knows_every_option_of_the_indicator(self):
+        with open(os.path.join(ROOT, 'headset-charge-indicator.py'), encoding='utf-8') as f:
+            options = re.findall(r"""add_argument\(['"](--[a-z-]+)""", f.read())
+        self.assertEqual(len(options), 5)
+        for option in options:
+            value = {'--low-battery': ['10'], '--switch-command': ['true'],
+                     '--headsetcontrol-binary': ['true']}.get(option, [])
+            self.install('--force', option, *value)
+            self.assertIn(option, self.exec_line())
 
     def test_customised_entry_is_kept(self):
         self.install('--battery-icon')
