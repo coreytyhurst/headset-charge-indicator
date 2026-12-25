@@ -4,28 +4,12 @@
 >
 > [centic9](https://github.com/centic9) wrote this tool and
 > [handed it over](https://github.com/centic9/headset-charge-indicator/issues/19) to this repository in December 2026.
-> All credit for the original goes to them. Please open new issues and pull requests here.
->
-> Added since centic9's last version:
->
-> * `--battery-icon`: draws the battery percentage into the tray icon itself, for panels that ignore
->   the indicator label (COSMIC, and possibly others, see below).
-> * Works with HeadsetControl 4.x, reading everything through its JSON output in one call per refresh.
-> * New menus: microphone volume, mute LED brightness, volume limiter and equalizer preset.
-> * Menus mark the current value, and only show what your headset supports.
-> * A notification when the battery runs low (`--low-battery`).
+> All credit for the original goes to them. Please open new issues and pull requests here. What has changed since then
+> is in the [changelog](CHANGELOG.md).
 >
 > **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
 > HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
 > work on other headsets and desktops the way the original did, but there are no promises.
->
-> Good to know:
->
-> * HeadsetControl 3.1 or newer is required.
-> * Most settings can't be read back from the headset. For those the menu marks the last value you
->   picked here, and marks nothing until you pick one.
-> * Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
->   `headsetcontrol --parametric-equalizer`.
 
 ## Testers wanted
 
@@ -39,197 +23,197 @@ A useful report says:
 * what you see in the panel and in the menu, and what the indicator prints when started with `--verbose`
 
 You can also help without a supported headset. HeadsetControl has a built-in fake one, which is enough to check how the
-icon and the menu look on your desktop.
+icon and the menu look on your desktop. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to use it.
 
 ## What it does
 
-A simple app-indicator for Linux desktops to provide support for controlling some features of
-various wireless headsets.
+Shows the battery charge of a wireless headset in the panel of a Linux desktop, with a menu to change its settings:
+
+* battery charge, and a notification when it runs low
+* sidetone, microphone volume, mute LED brightness, volume limiter, equalizer preset, LEDs, and the time after which
+  the headset switches itself off
+* the chat-mix level of SteelSeries Arctis headsets
+* with a script of your own, a "Switch" menu to send sound to another device
+
+The menu only shows what your headset supports. All communication with the headset is done by
+[HeadsetControl](https://github.com/Sapd/HeadsetControl/).
 
 ![The menu on the COSMIC desktop](headset-charge-indicator.png)
 
 *The menu on COSMIC, with the headset switched off.*
 
-It supports displaying the battery charge and changing these settings, as far as your headset has them: sidetone,
-microphone volume, mute LED brightness, volume limiter, equalizer preset, LEDs and the inactive time after which the
-headset switches itself off. 
+## Requirements
 
-It additionally supports displaying the 'chat-mix' level of Steelseries Arctis headphones.
+* Python 3.10 or newer
+* HeadsetControl 3.1 or newer, and a headset [it supports](https://github.com/Sapd/HeadsetControl/#supported-devices)
+* The GTK 3 and AppIndicator libraries for Python
+* `notify-send`, only for the low battery notification
 
-It uses the tool from https://github.com/Sapd/HeadsetControl/ for connecting to a number of
-popular headsets and fetches information for displaying in the app-indicator bar on the desktop.
+### Libraries
 
-If an additional external script is provided, it also allows to switch between sending sound to the soundcard or to
-the Headset and record from the correct microphone.
+Debian, Ubuntu and Pop!_OS:
+
+    sudo apt install python3-gi gir1.2-ayatanaappindicator3-0.1 libnotify-bin
+
+Arch Linux (not tested):
+
+    sudo pacman -S python-gobject libayatana-appindicator libnotify
+
+Fedora (not tested):
+
+    sudo dnf install python3-gobject libayatana-appindicator-gtk3 libnotify
+
+If only the older `AppIndicator3` library is available, that one is used.
+
+### HeadsetControl
+
+There are packages for several distributions, so you may not have to build it. See the
+[installation instructions](https://github.com/Sapd/HeadsetControl/#installation).
+
+Then switch your headset on and run this as your normal user:
+
+    headsetcontrol -b
+
+It should print the battery level. If it only works with `sudo`, the udev rules are missing. They give your user access
+to the headset, and `make install` or a package normally adds them. You can also print them with `headsetcontrol -u`.
 
 ## Installation
 
-On Ubuntu/Debian based distributions, install the following packages:
-
-    sudo apt-get install python3-gi libappindicator3-1 gnome-icon-theme gir1.2-ayatanaappindicator3-0.1
-
-On Arch Linux, it should be sufficient to run the following steps:
-
-    sudo pacman -S libappindicator-gtk3 gnome-icon-theme
-
-On Fedora, the following package installation were [reported](https://github.com/centic9/headset-charge-indicator/issues/17#issuecomment-1984196359) 
-to make it work at least on Fedora 39:
-
-    sudo dnf install libindicator
-    sudo dnf install libayatana-appindicator-gtk3
-
-On other distributions, you might need to install the corresponding package for `libindicator` or `ayatanaappindicator`. 
-Sometimes `pygobject` might also be needed, but other distributions are untested, PRs with more information welcome!
-
-### Building HeadsetControl
-
-Follow the instructions at https://github.com/Sapd/HeadsetControl/ for building the binary and
-note down the path to it.
-
-Version 3.1 or newer is required. You can test it manually via `headsetcontrol -b`, this should print the current
-battery level to the console if your headset is supported.
-
-### Starting the AppIndicator automatically 
-
-You can use the provided script `install.sh` to create an auto-start entry to start up headset-charge-indicator
-whenever the Desktop Environment is starting up.
-
-## Usage
-
-Build/install the required executable `headsetcontrol` according to the instructions 
-above, then start the headset-charge-indicator via 
-
+    git clone https://github.com/coreytyhurst/headset-charge-indicator.git
+    cd headset-charge-indicator
     python3 headset-charge-indicator.py
 
-A Headset-icon should appear in the area for app-indicators together with a percentage number.
+**Don't use `sudo`** for the indicator. It has to run as the user who is logged in to the desktop.
 
-You can optionally supply a path to the `headsetcontrol` binary.
+A headset icon should appear in the panel, on some desktops with the percentage next to it. If there is only an icon,
+try `--battery-icon`.
 
-If you provide a commandline argument `--switch-command`, an additional "Switch" menu will be added with 
-options to switch between Soundcard and some Headsets and USB devices. The provided application or script will be
-invoked with "1" for soundcard, "2" for headset, "3" for an USB headset, "4" for a chat-device and "5" for Monitor Audio
-(it should be easy to adjust this for your devices).
+To start it at login, run `install.sh` with the options you want:
 
-A script can for example use pactl and/or pacmd to send audio output to the correct endpoint
-as well as setting audio input to the correct microphone.
+    ./install.sh --battery-icon
 
-### Commandline
+This creates an entry in `~/.config/autostart` that points to this directory, so run it again if you move the
+directory. An existing entry with other options is only replaced with `--force`. To remove it, run
+`./install.sh --uninstall`.
+
+## Options
 
 ```
 $ ./headset-charge-indicator.py -h
-usage: headset-charge-indicator.py [-h] [--headsetcontrol-binary <path to headsetcontrol binary>] [--switch-command <device switch command>] [--battery-icon]
+usage: headset-charge-indicator.py [-h] [--headsetcontrol-binary <path to headsetcontrol binary>]
+                                   [--switch-command <device switch command>] [--battery-icon]
                                    [--low-battery <percent>] [--verbose]
 
-    Simple AppIndicator which uses the HeadsetControl application from https://github.com/Sapd/HeadsetControl/ for retrieving charge information for wireless headsets and displays it as app-indicator
-    
-    The application has two optional commandline arguments, one for the location of the HeadsetControl binary and one for a command to switch between Laptop, Headset and other devices.
-    
+    Shows the battery charge of a wireless headset in the panel, with a menu to change its settings.
+    Uses HeadsetControl (https://github.com/Sapd/HeadsetControl/) to talk to the headset.
 
-optional arguments:
+    All options can be left out.
+
+
+options:
   -h, --help            show this help message and exit
   --headsetcontrol-binary <path to headsetcontrol binary>
-                        Optional path to headsetcontrol binary
+                        Path to the headsetcontrol binary (default: search for it in $PATH)
   --switch-command <device switch command>
-                        Optional command to switch between Laptop, Headset and other devices
-  --battery-icon        Draw the battery level into the icon, for panels that do not show indicator labels (e.g. COSMIC)
+                        Command that switches between audio devices, adds a "Switch" menu
+  --battery-icon        Draw the battery level into the icon, for panels that do not show indicator labels (e.g. COSMIC).
+                        Takes precedence over the icon for --switch-command
   --low-battery <percent>
                         Show a notification when the charge drops to this level, 0 to disable (default: 20)
-  --verbose             Increase output verbosity
+  --verbose             Print what is read and changed
 ```
 
 ### Battery level in the icon (`--battery-icon`)
 
-Many panels show only the indicator's icon and never its text label, so the percentage doesn't
-appear. With `--battery-icon` the percentage is drawn into the icon as seven-segment digits, a
-lightning bolt is shown while charging, and the normal headset icon is shown when the headset is off
-or not found. The digits are drawn as shapes, not text, so the panel doesn't need any fonts to show them.
+Many panels show only the indicator's icon and never its text label, so the percentage doesn't appear. With
+`--battery-icon` the percentage is drawn into the icon as digits, with a lightning bolt while charging. The normal
+icon is shown when the headset is off or not found.
 
-The icons are small SVG files written to `$XDG_RUNTIME_DIR/headset-charge-indicator/`, one per value,
-because some panels cache an icon by its path.
+COSMIC draws the digits in the panel's own text colour. Panels that don't do that show them in light grey, which is
+hard to read on a light panel.
 
-To use it at login, add the flag to the `Exec=` line of the autostart entry that `install.sh` creates:
-
-    Exec=python3 "/path/to/headset-charge-indicator.py" --battery-icon
+The icons are small SVG files in `$XDG_RUNTIME_DIR/headset-charge-indicator/`, or in
+`~/.cache/headset-charge-indicator/` if that variable is not set.
 
 ### Low battery notification (`--low-battery`)
 
 One notification is shown when the charge drops to 20%, and not again until the headset has been charged. Use
-`--low-battery 10` for another level or `--low-battery 0` to turn it off. It needs the `notify-send` command, on
-Ubuntu/Debian from the package `libnotify-bin`.
+`--low-battery 10` for another level or `--low-battery 0` to turn it off.
 
-### Saved values
+### Switching audio devices (`--switch-command`)
 
-The values you pick are kept in `~/.local/state/headset-charge-indicator/settings.json`, only to mark them in the
-menu. They are never sent to the headset on their own. The Arctis Nova 5 keeps its settings when the
-headset and dongle are restarted.
+Adds a "Switch" menu. Your command is called with one argument:
 
-## Supported Headsets
+| Argument | Meaning |
+|---|---|
+| `1` | switch to the soundcard |
+| `2` | switch to the headset |
+| `3` | switch to a USB headset |
+| `4` | switch to a chat device |
+| `5` | switch to the monitor's audio |
+| `-1` | change nothing, and exit with the number of the current device, or 0 if unknown |
 
-Look at the description of https://github.com/Sapd/HeadsetControl/, headset which support 
-at least fetching battery information are supported here as well, other functionality will work 
-if the headset supports it.
+It can for example use `pactl` to change the default output and input. It is stopped if it takes longer than 10
+seconds. The icon shows the current device, unless `--battery-icon` has a battery level to show.
 
-## Supported Desktop Environments
+## Good to know
 
-The tool uses Python bindings for the GNOME appindicator functionality. So it is mainly supported 
-on this desktop environment. 
+* Most settings can't be read back from the headset. For those the menu marks the last value you picked here, and marks
+  nothing until you pick one. These values are kept in `~/.local/state/headset-charge-indicator/settings.json` and are
+  never sent to the headset on their own. The Arctis Nova 5 keeps its settings when the headset and dongle are
+  restarted.
+* Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
+  `headsetcontrol --parametric-equalizer`.
+* If several headsets are connected, only the first one that HeadsetControl lists is used.
+* The values are read once a minute. "Refresh" in the menu reads them right away. A headset that doesn't answer can
+  take several seconds, and the menu keeps the old values until then.
 
-However some other Desktop environments have some support for appindicators, so it might be 
-possible to run this tool on other desktop environments as well.
+## Desktops
 
-Currently known behavior/support:
+| Desktop | State |
+|---|---|
+| COSMIC (Pop!_OS 24.04) | **Tested here.** The panel ignores the label, so use `--battery-icon`. |
+| GNOME | Not tested since centic9's time. Worked then, with an extension (see below). |
+| KDE Plasma, Cinnamon, LXDE | Not tested since centic9's time. Worked then, but without the percentage. |
+| MATE, Budgie | Not tested since centic9's time. No icon appeared then. |
+| XFCE | Not tested since centic9's time. The icon disappeared after a moment then. |
 
-* GNOME: Works fully
-   * Note: On Debian/Ubuntu you might need to install package `gnome-shell-extension-appindicator`.
-   * On other distributions, you will need to install the KStatusNotifierItem/AppIndicator Support from
-   https://extensions.gnome.org/extension/615/appindicator-support/
-        * After installation run `gnome-shell-extension-prefs` and enable `KStatusNotifierItem/AppIndicator Support`
-* Cinnamon: Seems to work, but percentage is not displayed as part of the indicator-icon
-* KDE/Plasma: Seems to work, but percentage is not displayed as part of the indicator-icon
-* MATE: Runs, but does not display an icon
-* LXDE: Seems to work, but percentage is not displayed as part of the indicator-icon (tested on Ubuntu Focal and Debian Bullseye)
-* Budgie: Runs, but does not display an icon
-* XFCE: Runs, but indicator-icon only appears for a very short time and then disappears again
-* OpenBox: ??
-* COSMIC (Pop!_OS 24.04): Works, but the panel ignores the label, so the percentage only shows with
-  `--battery-icon`. The required libraries (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`) were
-  already installed on a stock Pop!_OS 24.04. Autostart through `install.sh` works too.
-  COSMIC opens submenus in place: while one is open, the first click on another only closes it, so click again.
-  *(tested)*
-* Cinnamon, KDE/Plasma, LXDE: the "percentage is not displayed" cases above may be fixed by
-  `--battery-icon`, but that hasn't been tested. *(untested)*
+`--battery-icon` was made for panels that don't show the percentage, but it has only been tested on COSMIC.
 
-Please let me know via an issue if you successfully run it on another desktop environment or know of
-a way to make it run better on any of those desktop environments!
+**GNOME** needs the extension
+[AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/). On
+Debian and Ubuntu it is in the package `gnome-shell-extension-appindicator`.
 
-The fact that the percentage does not show up everywhere is somewhat documented at http://net3d.free.fr/html/AppIndicator-0.1.gir/AppIndicator.Indicator-label.html
+**KDE Plasma:** there is also [a separate Qt version](https://github.com/jpsutton/headset-charge-indicator-qt) by
+jpsutton, made with Plasma in mind. It is not part of this project and has not been tested here.
 
-## Desupport of AppIndicator
+**COSMIC** opens submenus in place. While one is open, the first click on another only closes it, so click again. When
+the headset is off, the settings can't be clicked, but COSMIC doesn't grey them out.
 
-Debian is phasing out support for `libappindicator` in favour of `libayatana-appindicator`, see https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=895037 and https://wiki.debian.org/Ayatana/IndicatorsTransition
+## Troubleshooting
 
-This tool now has support for this so that it first tries to load the newer AyatanaAppIndicator system and only falls back to AppIndicator if necessary.
+* **"A required library is missing":** install the packages it names. If you use a virtual environment or your own
+  Python, try `/usr/bin/python3`, because the libraries are installed for the system's Python.
+* **No icon in the panel:** run `python3 test-app-indicator.py`, which only shows an icon with an "Exit" menu. If that
+  doesn't appear either, your desktop has no support for app-indicators, or it needs an extension.
+* **"Charge: N/A":** no supported headset was found, or its battery can't be read. Try `headsetcontrol -b`, without
+  `sudo`.
+* **"Charge: Off":** the dongle was found, but the headset doesn't answer.
+* **Anything else:** start it with `--verbose` from a terminal and
+  [open an issue](https://github.com/coreytyhurst/headset-charge-indicator/issues) with the output.
 
-## Development/Debugging
+## Development
 
-The following information was helpful in developing this tool:
-* http://candidtim.github.io/appindicator/2014/09/13/ubuntu-appindicator-step-by-step.html
-* http://net3d.free.fr/html/AppIndicator-0.1.gir/AppIndicator.Indicator.html
+See [CONTRIBUTING.md](CONTRIBUTING.md). These pages were helpful for writing this tool:
 
-Run the tests with `python3 -m unittest discover tests`. They need neither a headset nor a desktop.
+* [Ubuntu AppIndicator, step by step](http://candidtim.github.io/appindicator/2014/09/13/ubuntu-appindicator-step-by-step.html)
+* [AppIndicator reference](http://net3d.free.fr/html/AppIndicator-0.1.gir/AppIndicator.Indicator.html)
+* [Debian's move from AppIndicator to Ayatana](https://wiki.debian.org/Ayatana/IndicatorsTransition)
 
-The python application will print out some information to standard-output which may give some
-more information if things go wrong.
+## Credits and license
 
-## Licensing
+Written by [centic9](https://github.com/centic9) (Dominik Stadler) and
+[contributors](https://github.com/coreytyhurst/headset-charge-indicator/graphs/contributors). If you find it useful, you
+can [sponsor its original author](https://github.com/sponsors/centic9).
 
-* headset-charge-indicator is licensed under the [BSD 2-Clause License].
-
-[BSD 2-Clause License]: https://opensource.org/licenses/bsd-license.php
-
-## Like it?
-
-If you like my software please star the repository.
-
-If you find this application useful and would like to support it, you can [sponsor its original author](https://github.com/sponsors/centic9)
-
+Licensed under the [BSD 2-Clause License](LICENSE.md).
