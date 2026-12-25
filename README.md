@@ -1,11 +1,12 @@
-[![Release](https://img.shields.io/github/release/centic9/headset-charge-indicator.svg)](https://github.com/centic9/headset-charge-indicator/releases)
-[![GitHub release](https://img.shields.io/github/release/centic9/headset-charge-indicator.svg?label=changelog)](https://github.com/centic9/headset-charge-indicator/releases/latest)
-[![Tag](https://img.shields.io/github/tag/centic9/headset-charge-indicator.svg)](https://github.com/centic9/headset-charge-indicator/tags)
+# headset-charge-indicator
 
-> **About this fork**
+> **About this project**
 >
-> This is a fork of [centic9/headset-charge-indicator](https://github.com/centic9/headset-charge-indicator).
-> All credit for the original tool goes to its author. The changes here so far:
+> [centic9](https://github.com/centic9) wrote this tool and
+> [handed it over](https://github.com/centic9/headset-charge-indicator/issues/19) to this repository in December 2026.
+> All credit for the original goes to them. Please open new issues and pull requests here.
+>
+> Added since centic9's last version:
 >
 > * `--battery-icon`: draws the battery percentage into the tray icon itself, for panels that ignore
 >   the indicator label (COSMIC, and possibly others, see below).
@@ -16,7 +17,7 @@
 >
 > **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
 > HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
-> work on other headsets and desktops the way the original does, but there are no promises. Reports
+> work on other headsets and desktops the way the original did, but there are no promises. Reports
 > of what works and what breaks are welcome as issues.
 >
 > Good to know:
@@ -131,7 +132,7 @@ because some panels cache an icon by its path.
 
 To use it at login, add the flag to the `Exec=` line of the autostart entry that `install.sh` creates:
 
-    Exec=/path/to/headset-charge-indicator.py --battery-icon
+    Exec=python3 "/path/to/headset-charge-indicator.py" --battery-icon
 
 ### Low battery notification (`--low-battery`)
 
@@ -177,9 +178,9 @@ Currently known behavior/support:
   `--battery-icon`. The required libraries (`python3-gi`, `gir1.2-ayatanaappindicator3-0.1`) were
   already installed on a stock Pop!_OS 24.04. Autostart through `install.sh` works too.
   COSMIC opens submenus in place: while one is open, the first click on another only closes it, so click again.
-  *(fork, tested)*
+  *(tested)*
 * Cinnamon, KDE/Plasma, LXDE: the "percentage is not displayed" cases above may be fixed by
-  `--battery-icon`, but that hasn't been tested. *(fork, untested)*
+  `--battery-icon`, but that hasn't been tested. *(untested)*
 
 Please let me know via an issue if you successfully run it on another desktop environment or know of
 a way to make it run better on any of those desktop environments!
@@ -214,5 +215,5 @@ more information if things go wrong.
 
 If you like my software please star the repository.
 
-If you find this application useful and would like to support it, you can [Sponsor the author](https://github.com/sponsors/centic9)
+If you find this application useful and would like to support it, you can [sponsor its original author](https://github.com/sponsors/centic9)
 
