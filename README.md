@@ -40,7 +40,7 @@ The menu only shows what your headset supports. All communication with the heads
 
 ![The menu on the COSMIC desktop](headset-charge-indicator.png)
 
-*The menu on COSMIC, with the headset switched off. Newer versions show "ChatMix: N/A" in that case.*
+*The menu on COSMIC. With `--battery-icon`, the panel icon is the battery level, here 76.*
 
 ## Requirements
 
