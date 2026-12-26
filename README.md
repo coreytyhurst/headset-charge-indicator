@@ -17,8 +17,7 @@
 >
 > **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
 > HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
-> work on other headsets and desktops the way the original did, but there are no promises. Reports
-> of what works and what breaks are welcome as issues.
+> work on other headsets and desktops the way the original did, but there are no promises.
 >
 > Good to know:
 >
@@ -28,10 +27,28 @@
 > * Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
 >   `headsetcontrol --parametric-equalizer`.
 
-A simple app-indicator for GNOME desktops to provide support for controlling some features of
+## Testers wanted
+
+Only one headset and one desktop have been tested, so your report helps, whether it works or not. See the pinned
+issue "Testers wanted" on the [issues page](https://github.com/coreytyhurst/headset-charge-indicator/issues).
+
+A useful report says:
+
+* which headset you have, and which desktop and distribution you use
+* what `headsetcontrol --version` and `headsetcontrol -o json` print
+* what you see in the panel and in the menu, and what the indicator prints when started with `--verbose`
+
+You can also help without a supported headset. HeadsetControl has a built-in fake one, which is enough to check how the
+icon and the menu look on your desktop.
+
+## What it does
+
+A simple app-indicator for Linux desktops to provide support for controlling some features of
 various wireless headsets.
 
-![Screenshot](headset-charge-indicator.png)
+![The menu on the COSMIC desktop](headset-charge-indicator.png)
+
+*The menu on COSMIC, with the headset switched off.*
 
 It supports displaying the battery charge and changing these settings, as far as your headset has them: sidetone,
 microphone volume, mute LED brightness, volume limiter, equalizer preset, LEDs and the inactive time after which the
@@ -79,7 +96,7 @@ whenever the Desktop Environment is starting up.
 
 ## Usage
 
-Build/install the required executable `headseatcontrol` according to the instructions 
+Build/install the required executable `headsetcontrol` according to the instructions 
 above, then start the headset-charge-indicator via 
 
     python3 headset-charge-indicator.py
@@ -152,7 +169,7 @@ Look at the description of https://github.com/Sapd/HeadsetControl/, headset whic
 at least fetching battery information are supported here as well, other functionality will work 
 if the headset supports it.
 
-## Supported Desktop Envrionemnts
+## Supported Desktop Environments
 
 The tool uses Python bindings for the GNOME appindicator functionality. So it is mainly supported 
 on this desktop environment. 
@@ -196,7 +213,6 @@ This tool now has support for this so that it first tries to load the newer Ayat
 ## Development/Debugging
 
 The following information was helpful in developing this tool:
-* https://wiki.ubuntu.com/DesktopExperienceTeam/ApplicationIndicators#Typical_usage_.28C_version.29
 * http://candidtim.github.io/appindicator/2014/09/13/ubuntu-appindicator-step-by-step.html
 * http://net3d.free.fr/html/AppIndicator-0.1.gir/AppIndicator.Indicator.html
 
