@@ -9,7 +9,6 @@
 # startup of the graphical desktop
 
 import argparse
-import traceback
 from shutil import which
 from sys import exit
 from subprocess import run, SubprocessError
@@ -18,6 +17,7 @@ from desktop_libs import load
 from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, apply_setting, read_status
 from icons import battery_icon
 from switchsound import run_switch_command
+from worker import Worker
 
 Gtk, GLib, appindicator = load()
 
@@ -52,15 +52,14 @@ capability_items = []
 # one SettingMenu per entry in SETTINGS
 setting_menus = []
 
-def change_icon(status):
+def choose_icon(status):
     """The battery level wins if --battery-icon is set, then the audio device, then a plain headset."""
     path = battery_icon(status.charge_text) if args.battery_icon else None
     if path is not None:
-        ind.set_icon_full(path, "Headset charge: " + status.charge_text)
-    elif SWITCHSOUND_BINARY is not None:
-        ind.set_icon_full(*device_icon())
-    else:
-        ind.set_icon_full("audio-headset", "Headset: " + status.charge_text)
+        return path, "Headset charge: " + status.charge_text
+    if SWITCHSOUND_BINARY is not None:
+        return device_icon()
+    return "audio-headset", "Headset: " + status.charge_text
 
 
 def device_icon():
@@ -104,6 +103,8 @@ class SettingMenu:
         self.items = {}
         # set while the marks change, because that emits "activate" like a click does
         self.updating = False
+        # clicked values that are not applied yet, oldest first
+        self.pending = []
         self.submenu = Gtk.Menu()
         # hidden until a headset that supports it is found
         self.item = Gtk.MenuItem(label=setting.label)
@@ -137,7 +138,8 @@ class SettingMenu:
 
     def update_marks(self):
         saved = saved_settings.get(self.status.device_id).get(self.setting.name)
-        current = self.setting.current(self.status, saved)
+        # a refresh from before the click still has the old value, so don't let it move the mark back
+        current = self.pending[-1] if self.pending else self.setting.current(self.status, saved)
         self.updating = True
         for value, item in self.items.items():
             item.set_active(value == current)
@@ -147,13 +149,19 @@ class SettingMenu:
         if self.updating:
             return
         device_id = self.status.device_id
-        succeeded = apply_setting(HEADSETCONTROL_BINARY, device_id, self.setting, value)
-        if args.verbose or not succeeded:
-            print(f"Set {self.setting.name} to {value}: {'ok' if succeeded else 'failed'}")
-        if succeeded:
-            saved_settings.set(device_id, self.setting.name, value)
-        # the click has moved the mark already, so refresh even if it failed
-        refresh(None)
+        self.pending.append(value)
+        self.update_marks()
+
+        def done(succeeded):
+            self.pending.pop(0)
+            if args.verbose or not succeeded:
+                print(f"Set {self.setting.name} to {value}: {'ok' if succeeded else 'failed'}")
+            if succeeded:
+                saved_settings.set(device_id, self.setting.name, value)
+            # show what the headset has now, also if it failed
+            refresh(None)
+
+        worker.submit(lambda: apply_setting(HEADSETCONTROL_BINARY, device_id, self.setting, value), done)
 
 
 def notify_low_battery(status):
@@ -174,14 +182,14 @@ def notify_low_battery(status):
 def switch_sound(dummy, level):
     if args.verbose:
         print("Switch sound to: " + str(level))
-    code = run_switch_command(SWITCHSOUND_BINARY, level, show_output=args.verbose)
-    if code:
-        print(f"Switch command returned {code}")
 
-    # refresh UI after switching
-    refresh(None)
+    def done(code):
+        if code:
+            print(f"Switch command returned {code}")
+        # refresh UI after switching
+        refresh(None)
 
-    return True
+    worker.submit(lambda: run_switch_command(SWITCHSOUND_BINARY, level, show_output=args.verbose), done)
 
 
 def switch_menu():
@@ -216,30 +224,29 @@ def switch_menu():
 
 
 def refresh(dummy):
-    status = read_status(HEADSETCONTROL_BINARY)
-    if args.verbose:
-        print(status)
-
-    change_icon(status)
-    change_label(status)
-    change_chatmix(status)
-    change_visibility(status)
-    for setting_menu in setting_menus:
-        setting_menu.update(status)
-    if low_battery_alert.check(status) and not notify_low_battery(status):
-        low_battery_alert.rearm()
+    worker.submit_once('read', read, lambda result: show(*result))
 
     # return True to keep the timer running
     return True
 
 
-def on_timer():
-    try:
-        refresh(None)
-    except Exception:
-        # an exception would stop the timer for good
-        traceback.print_exc()
-    return True
+def read():
+    """Runs in the background, so it must not touch the menu."""
+    status = read_status(HEADSETCONTROL_BINARY)
+    if args.verbose:
+        print(status)
+    return status, choose_icon(status)
+
+
+def show(status, icon):
+    ind.set_icon_full(*icon)
+    change_label(status)
+    change_chatmix(status)
+    change_visibility(status)
+    for setting_menu in setting_menus:
+        setting_menu.update(status)
+    if low_battery_alert.check(status):
+        worker.submit(lambda: notify_low_battery(status), lambda shown: shown or low_battery_alert.rearm())
 
 
 def quit_app(source):
@@ -291,12 +298,14 @@ if __name__ == "__main__":
     saved_settings = SavedSettings()
     low_battery_alert = LowBatteryAlert(args.low_battery)
 
+    worker = Worker(GLib.idle_add)
+
     ind = appindicator.Indicator.new(
         APPINDICATOR_ID,
         "audio-headset",
         appindicator.IndicatorCategory.HARDWARE)
     ind.set_status(appindicator.IndicatorStatus.ACTIVE)
-    ind.set_label("-1%", '999%')
+    ind.set_label("...", '999%')
 
     # create a menu with an Exit-item
     menu = Gtk.Menu()
@@ -306,13 +315,13 @@ if __name__ == "__main__":
     menu_items.connect("activate", refresh)
     menu_items.show_all()
 
-    menu_items = Gtk.MenuItem(label="Charge: -1")
+    menu_items = Gtk.MenuItem(label="Charge: ...")
     menu.append(menu_items)
     menu_items.show_all()
     charge = menu_items
     capability_items.append((menu_items, 'CAP_BATTERY_STATUS'))
 
-    menu_items = Gtk.MenuItem(label="ChatMix: -1")
+    menu_items = Gtk.MenuItem(label="ChatMix: ...")
     menu.append(menu_items)
     menu_items.show_all()
     chatmix = menu_items
@@ -343,9 +352,9 @@ if __name__ == "__main__":
     ind.set_menu(menu)
 
     # update information every 60 seconds
-    GLib.timeout_add(60000, on_timer)
+    GLib.timeout_add(60000, refresh, None)
 
-    # refresh values right away
+    # read the values right away, the menu can be used in the meantime
     refresh(None)
 
     Gtk.main()
