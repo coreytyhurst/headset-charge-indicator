@@ -3,14 +3,9 @@
 # This will just test if app-indicator works for
 # a given window manager
 
-import argparse
-from gi import require_version
+from desktop_libs import load
 
-require_version('Gtk', '3.0')
-require_version('AppIndicator3', '0.1')
-
-from gi.repository import Gtk, GLib
-from gi.repository import AppIndicator3 as appindicator
+Gtk, GLib, appindicator = load()
 
 APPINDICATOR_ID = 'headset-charge-indicator'
 

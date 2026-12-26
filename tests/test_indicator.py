@@ -1,0 +1,95 @@
+"""Tests the indicator itself, with stand-ins for the widgets. Needs the GTK libraries, but no desktop."""
+
+import argparse
+import importlib.util
+import os
+import unittest
+from unittest import mock
+
+from helpers import HERE, FakeBinaryTest, nova5
+
+from headsetcontrol import LowBatteryAlert
+
+try:
+    from desktop_libs import load
+    load()
+    HAVE_LIBS = True
+except (ImportError, SystemExit):
+    HAVE_LIBS = False
+
+ON = {'status': 'BATTERY_AVAILABLE', 'level': 42}
+OFF = {'status': 'BATTERY_UNAVAILABLE', 'level': -1}
+
+
+@unittest.skipUnless(HAVE_LIBS, 'the GTK libraries are not installed')
+class IndicatorTest(FakeBinaryTest):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(os.environ, {'XDG_RUNTIME_DIR': self.dir})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        spec = importlib.util.spec_from_file_location(
+            'indicator', os.path.join(os.path.dirname(HERE), 'headset-charge-indicator.py'))
+        self.app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.app)
+        self.app.args = argparse.Namespace(verbose=False, battery_icon=False)
+        self.app.low_battery_alert = LowBatteryAlert(0)
+        self.app.ind, self.app.charge, self.app.chatmix = mock.Mock(), mock.Mock(), mock.Mock()
+
+    def headset(self, battery):
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=battery))
+
+    def switch_command(self, exit_code):
+        path = os.path.join(self.dir, 'switch')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(f'#!/bin/sh\nexit {exit_code}\n')
+        os.chmod(path, 0o755)
+        self.app.SWITCHSOUND_BINARY = path
+
+    def icon(self):
+        return os.path.basename(self.app.ind.set_icon_full.call_args[0][0])
+
+    def test_missing_switch_command_does_not_stop_the_refresh(self):
+        self.headset(ON)
+        self.app.SWITCHSOUND_BINARY = '/nonexistent/switch'
+        self.assertTrue(self.app.refresh(None))
+        self.app.charge.set_label.assert_called_with('Charge: 42%')
+        self.app.switch_sound(None, 2)
+
+    def test_timer_survives_any_error(self):
+        with mock.patch.object(self.app, 'refresh', side_effect=RuntimeError('test')), \
+                mock.patch('traceback.print_exc'):
+            self.assertTrue(self.app.on_timer())
+
+    def test_switch_icon(self):
+        self.headset(ON)
+        for code, icon in ((0, 'audio-card'), (1, 'audio-speakers'), (3, 'audio-headphones'), (0, 'audio-headphones')):
+            self.switch_command(code)
+            self.app.refresh(None)
+            self.assertEqual(self.icon(), icon)
+
+    def test_battery_icon_wins_over_the_switch_icon(self):
+        self.app.args.battery_icon = True
+        self.switch_command(1)
+        self.headset(ON)
+        self.app.refresh(None)
+        self.assertEqual(self.icon(), 'battery-42.svg')
+
+    def test_switch_icon_is_back_when_there_is_no_battery_level(self):
+        self.app.args.battery_icon = True
+        self.switch_command(1)
+        self.headset(OFF)
+        self.app.refresh(None)
+        self.assertEqual(self.icon(), 'audio-speakers')
+
+    def test_chatmix_means_nothing_while_the_headset_is_off(self):
+        self.headset(OFF)
+        self.app.refresh(None)
+        self.app.chatmix.set_label.assert_called_with('ChatMix: N/A')
+        self.headset(ON)
+        self.app.refresh(None)
+        self.app.chatmix.set_label.assert_called_with('ChatMix: 64')
+
+
+if __name__ == '__main__':
+    unittest.main()

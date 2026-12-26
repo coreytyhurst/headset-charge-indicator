@@ -1,0 +1,15 @@
+#!/bin/sh
+#
+# HeadsetControl with its built-in fake headset, to test the indicator without hardware:
+#
+#   FAKE_HEADSET=4 python3 headset-charge-indicator.py --headsetcontrol-binary tests/fake-headset
+#
+# FAKE_HEADSET, as of HeadsetControl 4.4.0:
+#   0  42% (default)
+#   1  communication error, no chat-mix
+#   2  charging
+#   3  64%
+#   4  headset off
+#   5  timeout
+
+exec "${HEADSETCONTROL:-headsetcontrol}" --test-device "${FAKE_HEADSET:-0}" "$@"

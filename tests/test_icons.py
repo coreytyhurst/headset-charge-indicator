@@ -1,0 +1,47 @@
+import os
+import unittest
+from unittest import mock
+from xml.etree import ElementTree
+
+from helpers import FakeBinaryTest
+
+import icons
+
+
+class IconDirTest(unittest.TestCase):
+    def icon_dir(self, **environment):
+        with mock.patch.dict(os.environ, {'HOME': '/home/someone', **environment}, clear=True):
+            return icons.icon_dir()
+
+    def test_runtime_dir(self):
+        self.assertEqual(self.icon_dir(XDG_RUNTIME_DIR='/run/user/1000'), '/run/user/1000/headset-charge-indicator')
+
+    def test_never_a_shared_directory(self):
+        self.assertEqual(self.icon_dir(), '/home/someone/.cache/headset-charge-indicator')
+        self.assertEqual(self.icon_dir(XDG_CACHE_HOME='/home/someone/c'), '/home/someone/c/headset-charge-indicator')
+
+
+class BatteryIconTest(FakeBinaryTest):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(os.environ, {'XDG_RUNTIME_DIR': self.dir})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_one_valid_file_per_value(self):
+        paths = [icons.battery_icon(text) for text in ('7%', '42%', '100%', 'Chg')]
+        self.assertEqual(len(set(paths)), 4)
+        for path in paths:
+            self.assertTrue(ElementTree.parse(path).getroot().tag.endswith('svg'))
+
+    def test_no_icon_without_a_level(self):
+        self.assertIsNone(icons.battery_icon('Off'))
+        self.assertIsNone(icons.battery_icon('N/A'))
+
+    def test_unwritable_directory(self):
+        with mock.patch.dict(os.environ, {'XDG_RUNTIME_DIR': '/proc/nope'}):
+            self.assertIsNone(icons.battery_icon('42%'))
+
+
+if __name__ == '__main__':
+    unittest.main()
