@@ -50,6 +50,7 @@ real headsets, so please mention in a report that you used it.
 | `headset-charge-indicator.py` | the icon and the menu |
 | `headsetcontrol.py` | calls HeadsetControl, the settings, saved values, low battery logic |
 | `worker.py` | runs slow commands in the background, one at a time |
+| `watcher.py` | notices when the headset is switched on or off |
 | `icons.py` | draws the battery level |
 | `switchsound.py` | runs the `--switch-command` |
 | `output.py` | keeps the indicator running when its terminal is closed |

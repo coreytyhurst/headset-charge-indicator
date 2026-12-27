@@ -81,6 +81,7 @@ class IndicatorTest(FakeBinaryTest):
         self.delivered = queue.Queue()
         self.app.worker = Worker(self.delivered.put)
         self.app.switch_worker = Worker(self.delivered.put)
+        self.app.watcher = mock.Mock()
         # runs before the temporary directory is removed, which a job may still be using
         self.addCleanup(self.finish_jobs)
 
@@ -234,6 +235,11 @@ class IndicatorTest(FakeBinaryTest):
         self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON, capabilities=['CAP_CHATMIX_STATUS']))
         self.refresh()
         self.assertEqual((charge.visible, chatmix.visible), (False, True))
+
+    def test_headset_is_watched(self):
+        self.headset(OFF)
+        self.refresh()
+        self.app.watcher.watch.assert_called_with('1038:2232')
 
     def test_panel_label(self):
         for battery, text in ((ON, '42%'), (OFF, 'Off'), ({'status': 'BATTERY_CHARGING', 'level': 42}, 'Chg')):

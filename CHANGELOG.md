@@ -9,6 +9,8 @@ project over in December 2026, then what centic9 and contributors added before t
 
 - `--battery-icon` draws the battery level into the icon, for panels that ignore the label.
 - `--low-battery` shows a notification when the battery runs low, at 20% unless you set another level.
+- The indicator updates within seconds when the headset is switched on or off, if its dongle announces that. This was
+  tested with the Arctis Nova 5. With other headsets it can still take up to a minute.
 - Menus for microphone volume, mute LED brightness, volume limiter and equalizer preset.
 - The menus mark the current value, and only show what the headset supports.
 - All sidetone steps of the Arctis Nova 5, 5X and 7 Gen 2.
