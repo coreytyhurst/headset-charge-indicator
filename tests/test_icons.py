@@ -42,6 +42,15 @@ class BatteryIconTest(FakeBinaryTest):
         with mock.patch.dict(os.environ, {'XDG_RUNTIME_DIR': '/proc/nope'}):
             self.assertIsNone(icons.battery_icon('42%'))
 
+    def test_plasma_can_recolour_every_icon(self):
+        # Plasma replaces the contents of this style element with the colours of its theme
+        for svg in (icons.battery_icon_svg('42'), icons.bolt_svg()):
+            self.assertIn('<style type="text/css" id="current-color-scheme">', svg)
+            self.assertIn('class="ColorScheme-Text"', svg)
+            self.assertIn('="currentColor"', svg)
+            # the only fixed colour is the default, for panels that don't recolour
+            self.assertEqual(svg.count('#'), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

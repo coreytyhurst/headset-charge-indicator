@@ -7,14 +7,15 @@
 > All credit for the original goes to them. Please open new issues and pull requests here. What has changed since then
 > is in the [changelog](CHANGELOG.md).
 >
-> **Tested setup, and only this one:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
-> HeadsetControl 4.4.0, Pop!_OS 24.04 with the COSMIC desktop. Nothing else has been tested. It may
-> work on other headsets and desktops the way the original did, but there are no promises.
+> **Tested with one real headset:** a SteelSeries Arctis Nova 5 on its 2.4GHz dongle (`1038:2232`),
+> with HeadsetControl 4.4.0 on Pop!_OS 24.04 and the COSMIC desktop. GNOME and KDE Plasma have been tested with
+> HeadsetControl's fake headset. It may work on other headsets and desktops the way the original did, but there are
+> no promises.
 
 ## Testers wanted
 
-Only one headset and one desktop have been tested, so your report helps, whether it works or not. See the pinned
-issue "Testers wanted" on the [issues page](https://github.com/coreytyhurst/headset-charge-indicator/issues).
+Only one real headset has been tested, and only [three desktops](#desktops), so your report helps, whether it works
+or not. See the pinned issue "Testers wanted" on the [issues page](https://github.com/coreytyhurst/headset-charge-indicator/issues).
 
 A useful report says:
 
@@ -129,8 +130,8 @@ Many panels show only the indicator's icon and never its text label, so the perc
 `--battery-icon` the percentage is drawn into the icon as digits, with a lightning bolt while charging. The normal
 icon is shown when the headset is off or not found.
 
-COSMIC draws the digits in the panel's own text colour. Panels that don't do that show them in light grey, which is
-hard to read on a light panel.
+COSMIC and KDE Plasma draw the digits in the panel's own text colour. Panels that don't do that show them in light
+grey, which is hard to read on a light panel.
 
 The icons are small SVG files in `$XDG_RUNTIME_DIR/headset-charge-indicator/`, or in
 `~/.cache/headset-charge-indicator/` if that variable is not set.
@@ -172,17 +173,18 @@ seconds. The icon shows the current device, unless `--battery-icon` has a batter
 
 | Desktop | State |
 |---|---|
-| COSMIC (Pop!_OS 24.04) | **Tested here.** The panel ignores the label, so use `--battery-icon`. |
-| GNOME | Not tested since centic9's time. Worked then, with an extension (see below). |
-| KDE Plasma, Cinnamon, LXDE | Not tested since centic9's time. Worked then, but without the percentage. |
+| COSMIC (Pop!_OS 24.04) | **Tested here** with a real headset. The panel ignores the label, so use `--battery-icon`. |
+| GNOME 50 (Ubuntu 26.04) | **Tested here** with the fake headset. Works with an extension (see below), and shows the percentage. |
+| KDE Plasma 6.6 (Ubuntu 26.04) | **Tested here** with the fake headset. The panel ignores the label, so use `--battery-icon`. |
+| Cinnamon, LXDE | Not tested since centic9's time. Worked then, but without the percentage. |
 | MATE, Budgie | Not tested since centic9's time. No icon appeared then. |
 | XFCE | Not tested since centic9's time. The icon disappeared after a moment then. |
 
-`--battery-icon` was made for panels that don't show the percentage, but it has only been tested on COSMIC.
+The fake headset shows that the panel and the menus work on a desktop. It says nothing about other headsets.
 
 **GNOME** needs the extension
 [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/). On
-Debian and Ubuntu it is in the package `gnome-shell-extension-appindicator`.
+Debian and Ubuntu it is in the package `gnome-shell-extension-appindicator`. The normal Ubuntu desktop has it already.
 
 **KDE Plasma:** there is also [a separate Qt version](https://github.com/jpsutton/headset-charge-indicator-qt) by
 jpsutton, made with Plasma in mind. It is not part of this project and has not been tested here.
