@@ -21,6 +21,10 @@ DIGIT_SEGMENTS = {
     '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg',
     '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg',
 }
+# KDE Plasma replaces the contents of this style with the colours of its theme. COSMIC recolours the whole icon.
+# Other panels show it as it is, in a light grey.
+SVG_START = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+             '<style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#bebebe}</style>')
 # lightning bolt for "charging"
 BOLT_PATH = 'M13.5 3L6 13.5h5L9.5 21L18 10h-5.5z'
 
@@ -41,14 +45,15 @@ def battery_icon_svg(digits):
             path.append(f'M{x + ax * width:g} {top + ay * height / 2:g}'
                         f'L{x + bx * width:g} {top + by * height / 2:g}')
 
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-            f'<path d="{" ".join(path)}" fill="none" stroke="#bebebe" stroke-width="{stroke}"'
+    return (SVG_START +
+            f'<path d="{" ".join(path)}" class="ColorScheme-Text" fill="none" stroke="currentColor"'
+            f' stroke-width="{stroke}"'
             ' stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
 def bolt_svg():
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-            f'<path d="{BOLT_PATH}" fill="#bebebe"/></svg>')
+    return (SVG_START +
+            f'<path d="{BOLT_PATH}" class="ColorScheme-Text" fill="currentColor"/></svg>')
 
 
 def icon_dir():

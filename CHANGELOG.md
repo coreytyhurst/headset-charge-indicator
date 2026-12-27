@@ -30,6 +30,7 @@ project over in December 2026, then what centic9 and contributors added before t
 - Chat-mix is shown as N/A while the headset is off.
 - A setting changed right before "Exit" is still applied and saved.
 - "Switch" no longer waits for a headset that doesn't answer.
+- The digits of `--battery-icon` follow the panel's text colour on KDE Plasma.
 
 ### Added by centic9 and contributors, 2020 to 2025
 
