@@ -28,6 +28,8 @@ project over in December 2026, then what centic9 and contributors added before t
 - A missing library is reported with the package to install.
 - Icons are never written to the shared temporary directory.
 - Chat-mix is shown as N/A while the headset is off.
+- A setting changed right before "Exit" is still applied and saved.
+- "Switch" no longer waits for a headset that doesn't answer.
 
 ### Added by centic9 and contributors, 2020 to 2025
 

@@ -61,6 +61,7 @@ class FakeItem:
 class FakeGtk:
     MenuItem = CheckMenuItem = FakeItem
     Menu = mock.Mock
+    main_quit = mock.Mock()
 
 
 @unittest.skipUnless(HAVE_LIBS, 'the GTK libraries are not installed')
@@ -79,14 +80,16 @@ class IndicatorTest(FakeBinaryTest):
         self.app.ind, self.app.charge, self.app.chatmix = mock.Mock(), mock.Mock(), mock.Mock()
         self.delivered = queue.Queue()
         self.app.worker = Worker(self.delivered.put)
+        self.app.switch_worker = Worker(self.delivered.put)
         # runs before the temporary directory is removed, which a job may still be using
         self.addCleanup(self.finish_jobs)
 
     def finish_jobs(self):
         """Wait until the worker has done everything it was given."""
-        finished = threading.Event()
-        self.app.worker.submit(finished.set)
-        self.assertTrue(finished.wait(5))
+        for worker in (self.app.switch_worker, self.app.worker):
+            finished = threading.Event()
+            worker.submit(finished.set)
+            self.assertTrue(finished.wait(5))
 
     def deliver_next(self):
         """Do what the main loop does with a result from the worker."""
@@ -127,6 +130,36 @@ class IndicatorTest(FakeBinaryTest):
         # keeps the timer running
         self.assertTrue(result)
         self.app.charge.set_label.assert_not_called()
+
+    def test_switching_does_not_wait_for_a_silent_headset(self):
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON), sleep=1)
+        self.app.refresh(None)
+        switched = threading.Event()
+        with mock.patch.object(self.app, 'run_switch_command', side_effect=lambda *a, **k: switched.set()):
+            self.app.SWITCHSOUND_BINARY = 'switch'
+            self.app.switch_sound(None, 2)
+            self.assertTrue(switched.wait(0.5))
+            self.finish_jobs()
+
+    def test_exit_does_not_wait_for_a_silent_headset(self):
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON), sleep=1)
+        self.app.refresh(None)
+        with mock.patch.object(self.app.Gtk, 'main_quit') as main_quit:
+            self.app.quit_app(None)
+            main_quit.assert_called_once()
+
+    def test_exit_right_after_a_change_applies_and_saves_it_first(self):
+        menu = self.setting_menu('volume_limiter')
+        FakeGtk.main_quit.reset_mock()
+        menu.items[1].click()
+        self.app.quit_app(None)
+        # the icon goes away at once, so it is clear that the click on Exit arrived
+        self.app.ind.set_status.assert_called_with(self.app.appindicator.IndicatorStatus.PASSIVE)
+        FakeGtk.main_quit.assert_not_called()
+        while not FakeGtk.main_quit.called:
+            self.deliver_next()
+        self.assertIn('-d 1038:2232 --volume-limiter 1 -o json', self.calls())
+        self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
 
     def setting_menu(self, name, succeeds=True):
         """A menu for one setting of a headset that is on, with stand-ins for its widgets."""
