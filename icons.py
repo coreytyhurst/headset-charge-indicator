@@ -63,6 +63,14 @@ def icon_dir():
     return os.path.join(base, 'headset-charge-indicator')
 
 
+def read_file(path):
+    try:
+        with open(path, 'rb') as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
 def battery_icon(charge_text):
     """Return the path of an icon for a text like "42%" or "Chg", or None if there is no level to show."""
     digits = charge_text.rstrip('%')
@@ -76,10 +84,12 @@ def battery_icon(charge_text):
     # a new file name per value, so the panel does not reuse a cached image
     path = os.path.join(icon_dir(), f'battery-{name}.svg')
     try:
-        if not os.path.exists(path):
+        if read_file(path) != svg.encode():
             os.makedirs(icon_dir(), exist_ok=True)
-            with open(path, 'w', encoding='utf-8') as f:
+            # under another name first, so the panel never sees a file that is only partly written
+            with open(path + '.new', 'w', encoding='utf-8') as f:
                 f.write(svg)
+            os.replace(path + '.new', path)
     except OSError as e:
         print(f'Could not write {path}: {e}')
         return None

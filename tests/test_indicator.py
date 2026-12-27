@@ -225,6 +225,22 @@ class IndicatorTest(FakeBinaryTest):
     def test_unsupported_setting_is_hidden(self):
         self.assertFalse(self.setting_menu('led').item.visible)
 
+    def test_entries_are_shown_only_if_the_headset_reports_them(self):
+        charge, chatmix = FakeItem('Charge'), FakeItem('ChatMix')
+        self.app.capability_items[:] = [(charge, 'CAP_BATTERY_STATUS'), (chatmix, 'CAP_CHATMIX_STATUS')]
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON, capabilities=['CAP_BATTERY_STATUS']))
+        self.refresh()
+        self.assertEqual((charge.visible, chatmix.visible), (True, False))
+        self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON, capabilities=['CAP_CHATMIX_STATUS']))
+        self.refresh()
+        self.assertEqual((charge.visible, chatmix.visible), (False, True))
+
+    def test_panel_label(self):
+        for battery, text in ((ON, '42%'), (OFF, 'Off'), ({'status': 'BATTERY_CHARGING', 'level': 42}, 'Chg')):
+            self.headset(battery)
+            self.refresh()
+            self.app.ind.set_label.assert_called_with(text, '999%')
+
     def test_low_battery_alert_that_was_not_shown_is_repeated(self):
         self.app.low_battery_alert = LowBatteryAlert(50)
         self.headset(ON)
@@ -237,7 +253,8 @@ class IndicatorTest(FakeBinaryTest):
 
     def test_switch_icon(self):
         self.headset(ON)
-        for code, icon in ((0, 'audio-card'), (1, 'audio-speakers'), (3, 'audio-headphones'), (0, 'audio-headphones')):
+        for code, icon in ((0, 'audio-card'), (1, 'audio-speakers'), (3, 'audio-headphones'), (0, 'audio-headphones'),
+                           ('$(kill -9 $$)', 'audio-headphones')):
             self.switch_command(code)
             self.refresh()
             self.assertEqual(self.icon(), icon)

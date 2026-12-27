@@ -34,6 +34,21 @@ class BatteryIconTest(FakeBinaryTest):
         for path in paths:
             self.assertTrue(ElementTree.parse(path).getroot().tag.endswith('svg'))
 
+    def test_broken_or_outdated_file_is_written_again(self):
+        path = icons.battery_icon('42%')
+        for content in (b'', b'<svg xml', b'\xff', icons.battery_icon_svg('43').encode()):
+            with open(path, 'wb') as f:
+                f.write(content)
+            self.assertEqual(icons.battery_icon('42%'), path)
+            with open(path, encoding='utf-8') as f:
+                self.assertEqual(f.read(), icons.battery_icon_svg('42'))
+
+    def test_full_disk_leaves_no_broken_icon(self):
+        with open('/dev/full', 'w', encoding='utf-8') as full, mock.patch('icons.open', create=True) as fake_open:
+            fake_open.side_effect = [FileNotFoundError, full]
+            self.assertIsNone(icons.battery_icon('42%'))
+        self.assertFalse(os.path.exists(os.path.join(icons.icon_dir(), 'battery-42.svg')))
+
     def test_no_icon_without_a_level(self):
         self.assertIsNone(icons.battery_icon('Off'))
         self.assertIsNone(icons.battery_icon('N/A'))

@@ -36,6 +36,19 @@ class MissingLibraryTest(FakeBinaryTest):
                     self.assertIn(package, result.stderr)
                     self.assertNotIn('Traceback', result.stderr)
 
+    def test_falls_back_to_the_older_appindicator(self):
+        only_old = ('import sys, types\n'
+                    'repository = sys.modules["gi.repository"] = types.ModuleType("gi.repository")\n'
+                    'repository.Gtk = repository.GLib = None\n'
+                    'repository.AppIndicator3 = "the old one"\n'
+                    'def require_version(name, version):\n'
+                    '    if name == "AyatanaAppIndicator3":\n'
+                    '        raise ValueError(name + " not available")\n')
+        with open(os.path.join(self.dir, 'load.py'), 'w', encoding='utf-8') as f:
+            f.write(f'import sys\nsys.path.append({ROOT!r})\nimport desktop_libs\nprint(desktop_libs.load()[2])\n')
+        result = self.run_script(os.path.join(self.dir, 'load.py'), only_old)
+        self.assertEqual(result.stdout, 'Using AppIndicator\nthe old one\n', result.stderr)
+
 
 class InstallTest(FakeBinaryTest):
     def setUp(self):
@@ -115,11 +128,47 @@ class InstallTest(FakeBinaryTest):
         self.install('--force')
         self.assertNotIn('--battery-icon', self.exec_line())
 
+    def customise(self, line):
+        self.install('--force')
+        with open(self.entry, 'a', encoding='utf-8') as f:
+            f.write(line + '\n')
+
+    def read(self, path):
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+
+    def test_force_keeps_a_backup_of_every_replaced_entry(self):
+        for number in (1, 2):
+            self.customise(f'X-Mine={number}')
+            self.assertIn(self.entry + '.bak', self.install('--force'))
+            self.assertNotIn('X-Mine', self.read(self.entry))
+        directory = os.path.dirname(self.entry)
+        names = [name for name in os.listdir(directory) if '.bak' in name]
+        self.assertEqual(len(names), 2, names)
+        self.assertIn('X-Mine=2', self.read(self.entry + '.bak'))
+        self.assertIn('X-Mine=1', self.read(os.path.join(directory, next(n for n in names if not n.endswith('.bak')))))
+        # a name ending in .desktop would be started at login too
+        self.assertFalse([name for name in names if name.endswith('.desktop')])
+
+    def test_force_without_a_difference_makes_no_backup(self):
+        self.install()
+        self.install('--force')
+        self.assertEqual(os.listdir(os.path.dirname(self.entry)), [os.path.basename(self.entry)])
+
+    def test_shows_a_difference_outside_the_exec_line(self):
+        self.customise('X-GNOME-Autostart-Delay=5')
+        self.assertIn('-X-GNOME-Autostart-Delay=5', self.install(code=1))
+
     def test_uninstall(self):
         self.install()
-        self.install('--uninstall')
+        self.assertIn('Removed', self.install('--uninstall'))
         self.assertFalse(os.path.exists(self.entry))
-        self.install('--uninstall')
+        self.assertNotIn('Removed', self.install('--uninstall'))
+
+    def test_uninstall_shows_what_was_in_the_entry(self):
+        self.customise('X-GNOME-Autostart-Delay=5')
+        self.assertIn('X-GNOME-Autostart-Delay=5', self.install('--uninstall'))
+        self.assertFalse(os.path.exists(self.entry))
 
     def test_help_changes_nothing(self):
         self.assertIn('--uninstall', self.install('--help'))
