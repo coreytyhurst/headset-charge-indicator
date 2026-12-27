@@ -10,13 +10,13 @@
 
 import argparse
 from shutil import which
-import sys
 from sys import exit
 from subprocess import run, SubprocessError
 
 from desktop_libs import load
 from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, apply_setting, read_status
 from icons import battery_icon
+from output import survive_closed_terminal
 from switchsound import run_switch_command
 from worker import Worker
 
@@ -293,8 +293,7 @@ if __name__ == "__main__":
                         help='Show a notification when the charge drops to this level, 0 to disable (default: 20)')
     parser.add_argument("--verbose", help="Print what is read and changed", action="store_true")
     args = parser.parse_args()
-    # show messages right away in the log of the desktop session too
-    sys.stdout.reconfigure(line_buffering=True)
+    survive_closed_terminal()
 
     HEADSETCONTROL_BINARY = locate_headsetcontrol_binary(args.headsetcontrolbinary)
 

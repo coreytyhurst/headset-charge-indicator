@@ -12,13 +12,13 @@ ROOT = os.path.dirname(HERE)
 
 
 class MissingLibraryTest(FakeBinaryTest):
-    def run_script(self, script, gi_module, *arguments):
+    def run_script(self, script, gi_module, *arguments, output=subprocess.PIPE):
         """Run it with a stand-in for the gi module, which wins over an installed one."""
         os.makedirs(os.path.join(self.dir, 'gi'), exist_ok=True)
         with open(os.path.join(self.dir, 'gi', '__init__.py'), 'w', encoding='utf-8') as f:
             f.write(gi_module)
-        return subprocess.run([sys.executable, os.path.join(ROOT, script), *arguments], capture_output=True, text=True,
-                              timeout=20, check=False, env={**os.environ, 'PYTHONPATH': self.dir})
+        return subprocess.run([sys.executable, os.path.join(ROOT, script), *arguments], stdout=output, stderr=output,
+                              text=True, timeout=20, check=False, env={**os.environ, 'PYTHONPATH': self.dir})
 
     def test_says_which_package_is_missing(self):
         no_gi = 'raise ImportError("No module named gi")'
@@ -64,6 +64,30 @@ class MissingLibraryTest(FakeBinaryTest):
         result = self.run_script('headset-charge-indicator.py', gi_module, '--switch-command', 'true',
                                  '--headsetcontrol-binary', self.fake_binary('{}'))
         self.assertEqual((result.returncode, result.stdout.splitlines()[-1]), (0, 'main loop'), result.stderr)
+    def test_exit_and_worker_survive_a_closed_terminal(self):
+        # every write to /dev/full fails, like one to a terminal that is gone
+        marker = os.path.join(self.dir, 'marker')
+        gi_module = ('import sys, threading, types\n'
+                     'from unittest.mock import MagicMock\n'
+                     'repository = sys.modules["gi.repository"] = types.ModuleType("gi.repository")\n'
+                     'repository.Gtk = Gtk = MagicMock()\n'
+                     'repository.GLib = repository.AyatanaAppIndicator3 = MagicMock()\n'
+                     'require_version = lambda name, version: None\n'
+                     'def main():\n'
+                     '    app = sys.modules["__main__"]\n'
+                     '    app.worker.submit(lambda: 1 / 0)\n'
+                     '    alive = threading.Event()\n'
+                     '    app.worker.submit(alive.set)\n'
+                     '    worker_works = alive.wait(5)\n'
+                     '    app.quit_app(None)\n'
+                     f'    open({marker!r}, "w").write(f"{{worker_works}} {{Gtk.main_quit.called}}")\n'
+                     'Gtk.main = main\n')
+        with open('/dev/full', 'w', encoding='utf-8') as full:
+            self.run_script('headset-charge-indicator.py', gi_module, '--verbose',
+                            '--headsetcontrol-binary', self.fake_binary('no json'), output=full)
+        self.assertTrue(os.path.exists(marker))
+        with open(marker, encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'True True')
 
 
 class InstallTest(FakeBinaryTest):

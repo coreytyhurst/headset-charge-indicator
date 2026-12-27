@@ -52,6 +52,7 @@ real headsets, so please mention in a report that you used it.
 | `worker.py` | runs slow commands in the background, one at a time |
 | `icons.py` | draws the battery level |
 | `switchsound.py` | runs the `--switch-command` |
+| `output.py` | keeps the indicator running when its terminal is closed |
 | `desktop_libs.py` | loads GTK and AppIndicator |
 
 Everything that waits for a command belongs in the worker. Only the main thread may touch the menu.
