@@ -17,7 +17,7 @@ Starts the indicator at login. Indicator options are added to the autostart entr
 
     ./install.sh --battery-icon --low-battery 10
 
-  --force      replace an existing entry even if it is different
+  --force      replace an existing entry even if it is different, and keep the old one as a .bak file
   --uninstall  remove the autostart entry
   -h, --help   show this help
 EOF
@@ -76,8 +76,15 @@ while (($#)); do
             exit
             ;;
         --uninstall)
-            rm -f "$ENTRY"
-            echo "Removed $ENTRY"
+            if [[ ! -e $ENTRY && ! -L $ENTRY ]]; then
+                echo "There is no entry to remove, $ENTRY does not exist"
+                exit
+            fi
+            content=$(cat "$ENTRY" || true)
+            rm "$ENTRY"
+            echo "Removed $ENTRY, which contained:"
+            echo
+            echo "$content"
             exit
             ;;
         --force)
@@ -111,19 +118,21 @@ Type=Application
 Exec=python3 $(quote "$INDICATOR_APP_PATH")${flags}
 X-GNOME-Autostart-enabled=true"
 
-if [[ -e $ENTRY && -z $force && $(<"$ENTRY") != "$content" ]]; then
-    {
-        echo "There is already a different entry in $ENTRY:"
-        echo
-        grep '^Exec=' "$ENTRY" || true
-        echo
-        echo "It was not changed. The new one would be:"
-        echo
-        grep '^Exec=' <<<"$content"
-        echo
-        echo "Add the options you want to keep, and --force to replace the entry."
-    } >&2
-    exit 1
+if [[ -e $ENTRY && $(<"$ENTRY") != "$content" ]]; then
+    if [[ -z $force ]]; then
+        {
+            echo "There is already a different entry in $ENTRY"
+            echo "It was not changed. These are the differences:"
+            echo
+            diff -u --label "current entry" --label "new entry" "$ENTRY" - <<<"$content" || true
+            echo
+            echo "Add the options you want to keep, and --force to replace the entry."
+        } >&2
+        exit 1
+    fi
+    # not a .desktop file, because that would be started at login too
+    mv --backup=numbered "$ENTRY" "$ENTRY.bak"
+    echo "The old entry is now $ENTRY.bak"
 fi
 
 echo "Creating $ENTRY"

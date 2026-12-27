@@ -94,8 +94,8 @@ To start it at login, run `install.sh` with the options you want:
     ./install.sh --battery-icon
 
 This creates an entry in `~/.config/autostart` that points to this directory, so run it again if you move the
-directory. An existing entry with other options is only replaced with `--force`. To remove it, run
-`./install.sh --uninstall`.
+directory. An existing entry that is different is only replaced with `--force`, which keeps the old one as a `.bak`
+file. To remove the entry, run `./install.sh --uninstall`.
 
 ## Options
 
