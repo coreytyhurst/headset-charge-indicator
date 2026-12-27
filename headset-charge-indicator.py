@@ -189,7 +189,8 @@ def switch_sound(dummy, level):
         # refresh UI after switching
         refresh(None)
 
-    worker.submit(lambda: run_switch_command(SWITCHSOUND_BINARY, level, show_output=args.verbose), done)
+    # not behind the headset's jobs, because a headset that doesn't answer would hold it up
+    switch_worker.submit(lambda: run_switch_command(SWITCHSOUND_BINARY, level, show_output=args.verbose), done)
 
 
 def switch_menu():
@@ -251,7 +252,12 @@ def show(status, icon):
 
 def quit_app(source):
     print("Exit chosen in the menu")
-    Gtk.main_quit()
+    if not any(setting_menu.pending for setting_menu in setting_menus):
+        Gtk.main_quit()
+        return
+    # jobs run in order, so this one comes after the last change is applied and saved
+    ind.set_status(appindicator.IndicatorStatus.PASSIVE)
+    worker.submit(lambda: None, lambda dummy: Gtk.main_quit())
 
 
 def locate_headsetcontrol_binary(binary_location):
@@ -299,6 +305,7 @@ if __name__ == "__main__":
     low_battery_alert = LowBatteryAlert(args.low_battery)
 
     worker = Worker(GLib.idle_add)
+    switch_worker = Worker(GLib.idle_add)
 
     ind = appindicator.Indicator.new(
         APPINDICATOR_ID,
