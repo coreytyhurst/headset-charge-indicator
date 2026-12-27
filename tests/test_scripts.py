@@ -12,12 +12,12 @@ ROOT = os.path.dirname(HERE)
 
 
 class MissingLibraryTest(FakeBinaryTest):
-    def run_script(self, script, gi_module):
+    def run_script(self, script, gi_module, *arguments):
         """Run it with a stand-in for the gi module, which wins over an installed one."""
         os.makedirs(os.path.join(self.dir, 'gi'), exist_ok=True)
         with open(os.path.join(self.dir, 'gi', '__init__.py'), 'w', encoding='utf-8') as f:
             f.write(gi_module)
-        return subprocess.run([sys.executable, os.path.join(ROOT, script)], capture_output=True, text=True,
+        return subprocess.run([sys.executable, os.path.join(ROOT, script), *arguments], capture_output=True, text=True,
                               timeout=20, check=False, env={**os.environ, 'PYTHONPATH': self.dir})
 
     def test_says_which_package_is_missing(self):
@@ -48,6 +48,22 @@ class MissingLibraryTest(FakeBinaryTest):
             f.write(f'import sys\nsys.path.append({ROOT!r})\nimport desktop_libs\nprint(desktop_libs.load()[2])\n')
         result = self.run_script(os.path.join(self.dir, 'load.py'), only_old)
         self.assertEqual(result.stdout, 'Using AppIndicator\nthe old one\n', result.stderr)
+    def test_startup(self):
+        """Runs the real startup code, with stand-ins for the libraries, up to the main loop."""
+        gi_module = ('import sys, types\n'
+                     'from unittest.mock import MagicMock\n'
+                     'repository = sys.modules["gi.repository"] = types.ModuleType("gi.repository")\n'
+                     'repository.Gtk = Gtk = MagicMock()\n'
+                     'repository.GLib = repository.AyatanaAppIndicator3 = MagicMock()\n'
+                     'require_version = lambda name, version: None\n'
+                     'def main():\n'
+                     '    app = sys.modules["__main__"]\n'
+                     '    assert app.switch_worker is not app.worker\n'
+                     '    print("main loop")\n'
+                     'Gtk.main = main\n')
+        result = self.run_script('headset-charge-indicator.py', gi_module, '--switch-command', 'true',
+                                 '--headsetcontrol-binary', self.fake_binary('{}'))
+        self.assertEqual((result.returncode, result.stdout.splitlines()[-1]), (0, 'main loop'), result.stderr)
 
 
 class InstallTest(FakeBinaryTest):
@@ -164,6 +180,21 @@ class InstallTest(FakeBinaryTest):
         self.assertIn('Removed', self.install('--uninstall'))
         self.assertFalse(os.path.exists(self.entry))
         self.assertNotIn('Removed', self.install('--uninstall'))
+
+    def test_uninstall_comes_last(self):
+        self.install()
+        self.install('--uninstall', '--help')
+        self.install('--uninstall', '--bogus', code=2)
+        self.assertTrue(os.path.exists(self.entry))
+
+    def test_link_to_a_missing_file_is_not_followed(self):
+        os.makedirs(os.path.dirname(self.entry))
+        target = os.path.join(self.dir, 'dotfiles')
+        os.symlink(target, self.entry)
+        self.install(code=1)
+        self.install('--force')
+        self.assertFalse(os.path.exists(target))
+        self.assertFalse(os.path.islink(self.entry))
 
     def test_uninstall_shows_what_was_in_the_entry(self):
         self.customise('X-GNOME-Autostart-Delay=5')

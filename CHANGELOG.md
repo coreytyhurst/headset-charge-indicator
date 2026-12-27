@@ -32,7 +32,8 @@ project over in December 2026, then what centic9 and contributors added before t
 - "Switch" no longer waits for a headset that doesn't answer.
 - The digits of `--battery-icon` follow the panel's text colour on KDE Plasma.
 - `install.sh --force` keeps a backup of the entry it replaces, and `--uninstall` shows what it removed.
-- When the switch command fails, its output is shown without `--verbose` too.
+- Changing settings works with HeadsetControl 3.1 to 4.1 too. Before, only the battery level worked with them.
+- A battery that can't be read is shown as N/A and no longer as "Off".
 - A battery icon that was only partly written is written again.
 
 ### Added by centic9 and contributors, 2020 to 2025

@@ -40,7 +40,7 @@ class Status:
         if self.charging:
             # some headsets report a misleading level while charging
             return 'Chg'
-        if self.battery_status == 'BATTERY_UNAVAILABLE':
+        if self.battery_status == 'BATTERY_UNAVAILABLE' and not self.online:
             return 'Off'
         if self.battery_status == 'BATTERY_AVAILABLE' and self.battery_level is not None:
             return f'{self.battery_level}%'
@@ -60,6 +60,11 @@ def run_json(binary, *arguments):
     return data if isinstance(data, dict) else None
 
 
+def valid_level(level):
+    """HeadsetControl 3.1 does not limit the level of every headset. Below 0 it can't be right at all."""
+    return min(level, 100) if isinstance(level, int) and level >= 0 else None
+
+
 def preset_names(device):
     # some headsets have only a number of presets, without names
     return tuple(device.get('equalizer_presets')
@@ -76,7 +81,7 @@ def read_status(binary):
             device_id=':'.join(device[key].lower().removeprefix('0x') for key in ('id_vendor', 'id_product')),
             capabilities=frozenset(device.get('capabilities') or ()),
             battery_status=battery.get('status'),
-            battery_level=battery.get('level'),
+            battery_level=valid_level(battery.get('level')),
             battery_error=(device.get('errors') or {}).get('battery'),
             chatmix=device.get('chatmix'),
             sidetone=(device.get('sidetone') or {}).get('level'),
@@ -157,7 +162,9 @@ SETTINGS = (
 
 def apply_setting(binary, device_id, setting, value):
     """Change a setting. Returns whether HeadsetControl reports that it worked."""
-    data = run_json(binary, '-d', device_id, setting.option, str(value))
+    # versions before 4.2 don't find the device without the 0x
+    device = ':'.join('0x' + number for number in device_id.split(':'))
+    data = run_json(binary, '-d', device, setting.option, str(value))
     try:
         actions = data['actions']
         return bool(actions) and all(action['status'] == 'success' for action in actions)

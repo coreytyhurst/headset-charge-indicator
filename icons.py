@@ -87,9 +87,10 @@ def battery_icon(charge_text):
         if read_file(path) != svg.encode():
             os.makedirs(icon_dir(), exist_ok=True)
             # under another name first, so the panel never sees a file that is only partly written
-            with open(path + '.new', 'w', encoding='utf-8') as f:
+            new_path = f'{path}.{os.getpid()}'
+            with open(new_path, 'w', encoding='utf-8') as f:
                 f.write(svg)
-            os.replace(path + '.new', path)
+            os.replace(new_path, path)
     except OSError as e:
         print(f'Could not write {path}: {e}')
         return None

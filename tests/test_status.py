@@ -60,6 +60,14 @@ class ReadStatusTest(FakeBinaryTest):
         status = self.read(nova5(status='partial', battery={'status': 'BATTERY_UNAVAILABLE', 'level': -1},
                                  errors={'battery': 'Timed out reading from device'}))
         self.assertTrue(status.online)
+        self.assertEqual(status.charge_text, 'N/A')
+
+    def test_impossible_battery_levels(self):
+        # HeadsetControl 3.1 does not limit the level of a Logitech G930
+        for level, text in ((104, '100%'), (-93, 'N/A'), ('x', 'N/A'), (0, '0%')):
+            with self.subTest(level):
+                status = self.read(nova5(battery={'status': 'BATTERY_AVAILABLE', 'level': level}))
+                self.assertEqual(status.charge_text, text)
 
     def test_unavailable_battery_without_an_error_counts_as_off(self):
         self.assertFalse(self.read(nova5(battery={'status': 'BATTERY_UNAVAILABLE', 'level': -1})).online)

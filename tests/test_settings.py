@@ -71,7 +71,7 @@ class ApplySettingTest(FakeBinaryTest):
     def test_targets_the_device_and_reports_success(self):
         binary = self.fake_binary(action('success'))
         self.assertTrue(apply_setting(binary, NOVA5_ID, BY_NAME['sidetone'], 16))
-        self.assertEqual(self.calls(), ['-d 1038:2232 -s 16 -o json'])
+        self.assertEqual(self.calls(), ['-d 0x1038:0x2232 -s 16 -o json'])
 
     def test_failure(self):
         for output in (action('failure'), {'devices': []}, {'actions': None}, {'actions': [None]}, 'garbage'):

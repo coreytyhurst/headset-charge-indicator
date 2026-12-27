@@ -158,7 +158,7 @@ class IndicatorTest(FakeBinaryTest):
         FakeGtk.main_quit.assert_not_called()
         while not FakeGtk.main_quit.called:
             self.deliver_next()
-        self.assertIn('-d 1038:2232 --volume-limiter 1 -o json', self.calls())
+        self.assertIn('-d 0x1038:0x2232 --volume-limiter 1 -o json', self.calls())
         self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
 
     def setting_menu(self, name, succeeds=True):
@@ -185,7 +185,7 @@ class IndicatorTest(FakeBinaryTest):
         self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
         self.deliver_next()
         self.assertEqual(self.marked(menu), [1])
-        self.assertEqual(self.calls(), ['-o json', '-d 1038:2232 --volume-limiter 1 -o json', '-o json'])
+        self.assertEqual(self.calls(), ['-o json', '-d 0x1038:0x2232 --volume-limiter 1 -o json', '-o json'])
 
     def test_failed_setting_is_not_saved_and_the_mark_goes_back(self):
         menu = self.setting_menu('volume_limiter', succeeds=False)

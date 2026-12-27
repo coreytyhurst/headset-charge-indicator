@@ -10,6 +10,7 @@
 
 import argparse
 from shutil import which
+import sys
 from sys import exit
 from subprocess import run, SubprocessError
 
@@ -185,7 +186,8 @@ def switch_sound(dummy, level):
 
     def done(code):
         if code:
-            print(f"Switch command returned {code}")
+            hint = "" if args.verbose else ", start with --verbose to see all of its output"
+            print(f"Switch command returned {code}{hint}")
         # refresh UI after switching
         refresh(None)
 
@@ -291,6 +293,8 @@ if __name__ == "__main__":
                         help='Show a notification when the charge drops to this level, 0 to disable (default: 20)')
     parser.add_argument("--verbose", help="Print what is read and changed", action="store_true")
     args = parser.parse_args()
+    # show messages right away in the log of the desktop session too
+    sys.stdout.reconfigure(line_buffering=True)
 
     HEADSETCONTROL_BINARY = locate_headsetcontrol_binary(args.headsetcontrolbinary)
 
