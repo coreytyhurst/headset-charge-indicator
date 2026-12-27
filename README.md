@@ -166,7 +166,8 @@ seconds. The icon shows the current device, unless `--battery-icon` has a batter
 * Only the built-in equalizer presets are offered. For your own curves use `headsetcontrol -e` or
   `headsetcontrol --parametric-equalizer`.
 * If several headsets are connected, only the first one that HeadsetControl lists is used.
-* The values are read once a minute. "Refresh" in the menu reads them right away. A headset that doesn't answer can
+* The values are read once a minute, and a few seconds after the headset is switched on or off if its dongle announces
+  that (tested with the Arctis Nova 5). "Refresh" in the menu reads them right away. A headset that doesn't answer can
   take several seconds, and the menu keeps the old values until then.
 
 ## Desktops

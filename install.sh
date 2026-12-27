@@ -56,6 +56,7 @@ add_flag() {
 
 # A mistake in the entry would only show at the next login, as a missing icon. So check the options here.
 force=
+uninstall=
 while (($#)); do
     option=$1
     shift
@@ -76,16 +77,7 @@ while (($#)); do
             exit
             ;;
         --uninstall)
-            if [[ ! -e $ENTRY && ! -L $ENTRY ]]; then
-                echo "There is no entry to remove, $ENTRY does not exist"
-                exit
-            fi
-            content=$(cat "$ENTRY" || true)
-            rm "$ENTRY"
-            echo "Removed $ENTRY, which contained:"
-            echo
-            echo "$content"
-            exit
+            uninstall=1
             ;;
         --force)
             force=1
@@ -112,13 +104,31 @@ while (($#)); do
     esac
 done
 
+# a link to a missing file counts too, so that nothing is written to its target
+exists=
+[[ ! -e $ENTRY && ! -L $ENTRY ]] || exists=1
+current=
+[[ ! -r $ENTRY || -d $ENTRY ]] || current=$(<"$ENTRY")
+
+if [[ -n $uninstall ]]; then
+    if [[ -z $exists ]]; then
+        echo "There is no entry to remove, $ENTRY does not exist"
+        exit
+    fi
+    rm -f "$ENTRY"
+    echo "Removed $ENTRY, which contained:"
+    echo
+    echo "$current"
+    exit
+fi
+
 content="[Desktop Entry]
 Name=Wireless headset app-indicator
 Type=Application
 Exec=python3 $(quote "$INDICATOR_APP_PATH")${flags}
 X-GNOME-Autostart-enabled=true"
 
-if [[ -e $ENTRY && $(<"$ENTRY") != "$content" ]]; then
+if [[ -n $exists && $current != "$content" ]]; then
     if [[ -z $force ]]; then
         {
             echo "There is already a different entry in $ENTRY"
@@ -131,7 +141,7 @@ if [[ -e $ENTRY && $(<"$ENTRY") != "$content" ]]; then
         exit 1
     fi
     # not a .desktop file, because that would be started at login too
-    mv --backup=numbered "$ENTRY" "$ENTRY.bak"
+    mv -f --backup=numbered "$ENTRY" "$ENTRY.bak"
     echo "The old entry is now $ENTRY.bak"
 fi
 

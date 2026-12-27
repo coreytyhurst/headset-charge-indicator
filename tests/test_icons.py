@@ -43,6 +43,16 @@ class BatteryIconTest(FakeBinaryTest):
             with open(path, encoding='utf-8') as f:
                 self.assertEqual(f.read(), icons.battery_icon_svg('42'))
 
+    def test_copies_that_run_at_the_same_time_do_not_disturb_each_other(self):
+        real_replace = os.replace
+
+        def other_copy_is_faster(source, target):
+            with mock.patch('os.replace', real_replace), mock.patch('os.getpid', return_value=1):
+                self.assertEqual(icons.battery_icon('42%'), target)
+            real_replace(source, target)
+        with mock.patch('os.replace', other_copy_is_faster):
+            self.assertIsNotNone(icons.battery_icon('42%'))
+
     def test_full_disk_leaves_no_broken_icon(self):
         with open('/dev/full', 'w', encoding='utf-8') as full, mock.patch('icons.open', create=True) as fake_open:
             fake_open.side_effect = [FileNotFoundError, full]

@@ -9,6 +9,8 @@ project over in December 2026, then what centic9 and contributors added before t
 
 - `--battery-icon` draws the battery level into the icon, for panels that ignore the label.
 - `--low-battery` shows a notification when the battery runs low, at 20% unless you set another level.
+- The indicator updates within seconds when the headset is switched on or off, if its dongle announces that. This was
+  tested with the Arctis Nova 5. With other headsets it can still take up to a minute.
 - Menus for microphone volume, mute LED brightness, volume limiter and equalizer preset.
 - The menus mark the current value, and only show what the headset supports.
 - All sidetone steps of the Arctis Nova 5, 5X and 7 Gen 2.
@@ -32,7 +34,9 @@ project over in December 2026, then what centic9 and contributors added before t
 - "Switch" no longer waits for a headset that doesn't answer.
 - The digits of `--battery-icon` follow the panel's text colour on KDE Plasma.
 - `install.sh --force` keeps a backup of the entry it replaces, and `--uninstall` shows what it removed.
-- When the switch command fails, its output is shown without `--verbose` too.
+- Changing settings works with HeadsetControl 3.1 to 4.1 too. Before, only the battery level worked with them.
+- Closing the terminal the indicator was started from no longer breaks "Exit" and the updates.
+- A battery that can't be read is shown as N/A and no longer as "Off".
 - A battery icon that was only partly written is written again.
 
 ### Added by centic9 and contributors, 2020 to 2025

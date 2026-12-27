@@ -1,5 +1,6 @@
 import queue
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -73,6 +74,17 @@ class WorkerTest(unittest.TestCase):
         self.deliver_next()
         self.deliver_next()
         self.assertEqual(self.results, [None, 'new'])
+
+    def test_busy_while_a_job_runs_and_shortly_after(self):
+        self.assertFalse(self.worker.busy())
+        release = self.block()
+        self.assertTrue(self.worker.busy())
+        release.set()
+        self.worker.submit(lambda: None, self.results.append)
+        self.deliver_next()
+        self.assertTrue(self.worker.busy())
+        with mock.patch('time.monotonic', return_value=time.monotonic() + 1):
+            self.assertFalse(self.worker.busy())
 
     def test_failing_job_does_not_stop_the_worker(self):
         with mock.patch('traceback.print_exc') as print_exc:

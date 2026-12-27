@@ -1,5 +1,3 @@
-import contextlib
-import io
 import os
 import time
 import unittest
@@ -21,24 +19,6 @@ class RunSwitchCommandTest(FakeBinaryTest):
         path = self.fake_binary('')
         os.chmod(path, 0o644)
         self.assertIsNone(run_switch_command(path, -1))
-
-    def printed(self, *arguments):
-        with contextlib.redirect_stdout(io.StringIO()) as output:
-            run_switch_command(*arguments)
-        return output.getvalue()
-
-    def test_output_is_shown_only_if_switching_failed(self):
-        self.assertIn('no such card', self.printed(self.fake_binary('no such card', exit_code=1), 2))
-        self.assertEqual(self.printed(self.fake_binary('switched'), 2), '')
-        # the exit code is the answer to -1, so this did not fail
-        self.assertEqual(self.printed(self.fake_binary('headset', exit_code=2), -1), '')
-
-    def test_output_of_a_stuck_command_is_shown(self):
-        path = self.fake_binary('')
-        with open(path, 'w', encoding='utf-8') as f:
-            f.write('#!/bin/sh\necho waiting for the card\nexec sleep 5\n')
-        with mock.patch.object(switchsound, 'TIMEOUT', 0.3):
-            self.assertIn('waiting for the card', self.printed(path, 2))
 
     def test_program_left_running_by_the_command_is_not_waited_for(self):
         path = self.fake_binary('')

@@ -81,6 +81,7 @@ class IndicatorTest(FakeBinaryTest):
         self.delivered = queue.Queue()
         self.app.worker = Worker(self.delivered.put)
         self.app.switch_worker = Worker(self.delivered.put)
+        self.app.watcher = mock.Mock()
         # runs before the temporary directory is removed, which a job may still be using
         self.addCleanup(self.finish_jobs)
 
@@ -158,7 +159,7 @@ class IndicatorTest(FakeBinaryTest):
         FakeGtk.main_quit.assert_not_called()
         while not FakeGtk.main_quit.called:
             self.deliver_next()
-        self.assertIn('-d 1038:2232 --volume-limiter 1 -o json', self.calls())
+        self.assertIn('-d 0x1038:0x2232 --volume-limiter 1 -o json', self.calls())
         self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
 
     def setting_menu(self, name, succeeds=True):
@@ -185,7 +186,7 @@ class IndicatorTest(FakeBinaryTest):
         self.assertEqual(self.app.saved_settings.get('1038:2232'), {'volume_limiter': 1})
         self.deliver_next()
         self.assertEqual(self.marked(menu), [1])
-        self.assertEqual(self.calls(), ['-o json', '-d 1038:2232 --volume-limiter 1 -o json', '-o json'])
+        self.assertEqual(self.calls(), ['-o json', '-d 0x1038:0x2232 --volume-limiter 1 -o json', '-o json'])
 
     def test_failed_setting_is_not_saved_and_the_mark_goes_back(self):
         menu = self.setting_menu('volume_limiter', succeeds=False)
@@ -234,6 +235,11 @@ class IndicatorTest(FakeBinaryTest):
         self.app.HEADSETCONTROL_BINARY = self.fake_binary(nova5(battery=ON, capabilities=['CAP_CHATMIX_STATUS']))
         self.refresh()
         self.assertEqual((charge.visible, chatmix.visible), (False, True))
+
+    def test_headset_is_watched(self):
+        self.headset(OFF)
+        self.refresh()
+        self.app.watcher.watch.assert_called_with('1038:2232')
 
     def test_panel_label(self):
         for battery, text in ((ON, '42%'), (OFF, 'Off'), ({'status': 'BATTERY_CHARGING', 'level': 42}, 'Chg')):

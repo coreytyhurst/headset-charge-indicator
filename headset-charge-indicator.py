@@ -16,7 +16,9 @@ from subprocess import run, SubprocessError
 from desktop_libs import load
 from headsetcontrol import SETTINGS, LowBatteryAlert, SavedSettings, apply_setting, read_status
 from icons import battery_icon
+from output import survive_closed_terminal
 from switchsound import run_switch_command
+from watcher import DongleWatcher
 from worker import Worker
 
 Gtk, GLib, appindicator = load()
@@ -185,7 +187,8 @@ def switch_sound(dummy, level):
 
     def done(code):
         if code:
-            print(f"Switch command returned {code}")
+            hint = "" if args.verbose else ", start with --verbose to see all of its output"
+            print(f"Switch command returned {code}{hint}")
         # refresh UI after switching
         refresh(None)
 
@@ -240,6 +243,7 @@ def read():
 
 
 def show(status, icon):
+    watcher.watch(status.device_id)
     ind.set_icon_full(*icon)
     change_label(status)
     change_chatmix(status)
@@ -291,6 +295,7 @@ if __name__ == "__main__":
                         help='Show a notification when the charge drops to this level, 0 to disable (default: 20)')
     parser.add_argument("--verbose", help="Print what is read and changed", action="store_true")
     args = parser.parse_args()
+    survive_closed_terminal()
 
     HEADSETCONTROL_BINARY = locate_headsetcontrol_binary(args.headsetcontrolbinary)
 
@@ -306,6 +311,8 @@ if __name__ == "__main__":
 
     worker = Worker(GLib.idle_add)
     switch_worker = Worker(GLib.idle_add)
+    # refreshes when the headset is switched on or off, if its dongle tells
+    watcher = DongleWatcher(GLib, lambda: refresh(None), worker.busy)
 
     ind = appindicator.Indicator.new(
         APPINDICATOR_ID,
@@ -358,7 +365,7 @@ if __name__ == "__main__":
 
     ind.set_menu(menu)
 
-    # update information every 60 seconds
+    # update information every 60 seconds, for the battery level and for dongles that send no messages
     GLib.timeout_add(60000, refresh, None)
 
     # read the values right away, the menu can be used in the meantime
